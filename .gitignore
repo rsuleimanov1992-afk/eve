@@ -1,0 +1,24 @@
+# Sanderling build output
+lib/
+Sanderling-main/**/bin/
+Sanderling-main/**/obj/
+
+# Дампы дерева UI
+ui_tree.json
+ui_tree_full.json
+
+# Старое саммери
+deepseek
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# IDE
+.vscode/
+.idea/
+
+# Логи
+*.log
