@@ -1,0 +1,334 @@
+Отвечай очень кратко и по сути
+
+## 📌 Саммери проекта (для новой сессии)
+
+### 🎯 Цель
+Создать бота для EVE Online на базе **Sanderling** (чтение памяти) + **DeepSeek Harness** (AI-логика) + **OpenSpec** (планирование). Начать с простого **автопилота**, затем перейти к Безднам.
+
+### ✅ Что уже сделано
+- **Окружение (Windows 10 LTSC x64):** Node.js 26.13.1, npm 11.20, pnpm 12.23, Corepack, Git 2.56, Python 3.15, VS Code 1.148.
+- **DSH CLI:** установлен глобально `@deepseek-ai/dsh@0.2.2-rc.5`, веб-интерфейс работает (`dsh web` → `http://127.0.0.1:3080/`).
+- **OpenSpec:** CLI 2.2.0 установлен, `openspec init` выполнен в `D:\develop\eve`, созданы 7 нативных навыков в `~/.agents/skills/`, команды `/openspec-*` в DSH распознаются. Старый плагин `@dragon-talon/dsh-openspec` удалён как ненужный.
+- **VS Code:** расширение `Xizhi1024.dsh-vs-sidebar` установлено (опционально, основной интерфейс — веб).
+- **Sanderling:** репозиторий клонирован в `D:\develop\eve\Sanderling`. Решено собирать **библиотеку `.dll`** (не `.exe`) для быстрого чтения памяти.
+
+### ⏳ Что осталось / следующие шаги
+1. **API-ключ DeepSeek** — не куплен. Получить на `platform.deepseek.com`, ввести в DSH (**Settings → Models → DeepSeek**, Model ID: `deepseek-flash`).
+2. **Собрать `read-memory-64-bit` как библиотеку:**
+   - Открыть `Sanderling.sln` в Visual Studio.
+   - В свойствах проекта `read-memory-64-bit` сменить **Output type** с `Exe` на `Library`.
+   - Build → получить `read-memory-64-bit.dll`.
+3. **Проверить чтение памяти:** запустить EVE, сделать снимок процесса, получить JSON состояния.
+4. **Написать Python-парсер** (через `pythonnet` для вызова `.dll`) — извлечь щит, броню, конденсатор, цели, статус варпа.
+5. **Реализовать автопилот:** FSM `Idle → NeedWarp → Warping → Arrived → Dock` + симуляция ввода (`pyautogui`) + рандомные задержки.
+6. **Тестировать на Singularity (Sisi)**, не на Tranquility.
+
+### ⚠️ Важные заметки
+- **Если offsets устарели** (пустой JSON / NULL): обновить релиз Sanderling, использовать руководство по адаптации, адаптировать `EveOnline64.cs` с помощью DeepSeek.
+- **Рабочая папка проекта:** `D:\develop\eve`.
+
+### 🗣️ Ключевые команды для быстрого старта в новой сессии
+```powershell
+cd D:\develop\eve
+dsh web                     # запуск DSH
+openspec --version          # проверить OpenSpec
+dsh plugin --list --profile web  # проверить плагины
+```
+
+Готов продолжить с сборки библиотеки — скажите, когда будете у Visual Studio.
+
+----------------------------------------------------------------------------------
+
+# 📌 Саммери проекта (объединённое, для новой сессии)
+
+## 🎯 Цель
+Бот для EVE Online на базе **Sanderling** (чтение памяти) + **DeepSeek Harness** (AI-логика) + **OpenSpec** (планирование). Начать с **автопилота**, затем перейти к Безднам.
+
+---
+
+## ✅ Что уже сделано
+
+### 1. Окружение (Windows 10 LTSC x64)
+- Node.js 26.13.1, npm 11.20, pnpm 12.23, Corepack, Git 2.56, **Python 3.15.2**, VS Code 1.148, **.NET SDK 11.0.100**.
+- Установленные рантаймы .NET: 6.0.36, 8.0.34, **10.0.15**, 11.0.0 (+ WindowsDesktop для всех).
+
+### 2. DSH / OpenSpec
+- DSH CLI `@deepseek-ai/dsh@0.2.2-rc.5` установлен глобально, `dsh web` работает (`http://127.0.0.1:3080/`).
+- OpenSpec CLI 2.2.0, `openspec init` выполнен в `D:\develop\eve`, 7 нативных навыков в `~/.agents/skills/`, команды `/openspec-*` распознаются.
+- **API-ключ DeepSeek ещё не куплен** — нужен `platform.deepseek.com`, Model ID `deepseek-flash`, вводить в DSH → **Settings → Models → DeepSeek**.
+
+### 3. Sanderling — библиотека собрана ✅
+- **Реальный путь:** `D:\develop\eve\Sanderling-main\implement\read-memory-64-bit\` (в папке и `.csproj`, и `.slnx`).
+- `.csproj` отредактирован (только через **блокнот**, не через here-string PowerShell — он ломает файл):
+  - `<OutputType>Library</OutputType>`
+  - `<PlatformTarget>x64</PlatformTarget>`
+  - `<TargetFramework>net10.0-windows</TargetFramework>` (не менялось)
+- Сборка: `dotnet build .\read-memory-64-bit.csproj -c Release` — OK (warning CS8632 безобидный).
+- **Publish со всеми зависимостями** в рабочую папку:
+  ```
+  dotnet publish .\read-memory-64-bit.csproj -c Release -r win-x64 --self-contained false -o D:\develop\eve\lib
+  ```
+- Содержимое `D:\develop\eve\lib`: `read-memory-64-bit.dll`, `Pine.Core.dll`, `McMaster.Extensions.CommandLineUtils.dll`, `System.Drawing.Common.dll`, `Microsoft.Extensions.*`, `System.Private.Windows.*`, `runtimes/`, `win/`, `.deps.json`, `.pdb`.
+
+### 4. Python ↔ .NET мост проверен ✅
+- `pythonnet` **3.2.1** (wheel под cp315), `pip` 26.3.
+- По умолчанию pythonnet поднимал .NET Framework → **обязательно** `$env:PYTHONNET_RUNTIME = "coreclr"` **в каждой новой сессии PowerShell** (или прописать в User-env).
+- Проверено без EVE:
+  - `MemoryReaderFromLiveProcess(999999)` — создаётся.
+  - `EnumeratePossibleAddressesForUIRootObjectsFromProcessId(999999)` → `[]` (корректно, без падений).
+  - `SerializeMemoryReadingNodeToJson(None)` → `"null"`.
+  - **Вывод: библиотека полностью функциональна без игры**; не проверено только реальное чтение offsets.
+
+### 5. Разведанное API библиотеки
+| Метод `EveOnline64` | Сигнатура |
+|---|---|
+| `EnumeratePossibleAddressesForUIRootObjectsFromProcessId` | `IImmutableList<ulong>(Int32 pid)` |
+| `ReadUITreeFromAddress` | `UITreeNode(UInt64 addr, IMemoryReader, Int32)` |
+| `SerializeMemoryReadingNodeToJson` | `String(Object)` |
+
+Конструктор reader: `MemoryReaderFromLiveProcess(Int32 pid)`.
+
+Черновик `D:\develop\eve\read_eve.py` создан (PID — заглушка).
+
+---
+
+## ⏳ Что осталось / следующие шаги
+
+1. **Установить EVE Online на Singularity (Sisi)** и запустить.
+2. **Проверить чтение памяти:** подставить реальный PID в `read_eve.py`, получить JSON состояния.
+   ```powershell
+   Get-Process exefile | Select-Object Id, ProcessName, MainWindowTitle
+   ```
+   Если адреса пусты / JSON `null` — **offsets устарели** → обновить релиз Sanderling / адаптировать `EveOnline64.cs` через DeepSeek.
+3. **Купить API-ключ DeepSeek** и ввести в DSH.
+4. **Каркас Python-проекта** `D:\develop\eve\bot\` (можно делать параллельно, без игры):
+   - `state.py` — dataclass `ShipState` (щит/броня/капа/цели/варп/докинг)
+   - `parser.py` — парсер JSON Sanderling → `ShipState`
+   - `fsm.py` — FSM `Idle → NeedWarp → Warping → Arrived → Dock`
+   - `input.py` — абстракция + реализация на `pyautogui` с рандомными задержками
+   - `mock_reader.py` — мок-reader для тестов без игры
+   - `tests/` — прогон FSM на мок-состояниях
+5. **Интеграция** реального `read_eve.py` вместо мока.
+6. **Тесты — только на Sisi** (не на Tranquility).
+
+---
+
+## ⚠️ Важные заметки
+- **PowerShell-ловушки** (проверено на практике):
+  - here-string `@'...'@` **ломает порядок строк** → править файлы только через `notepad`.
+  - многострочные команды выполняются в обратном порядке → **всегда по одной команде**, дожидаясь `PS>`.
+  - `dotnet restore/build` в папке с `.csproj`+`.slnx` → **указывать `.csproj` явно**.
+  - `$env:PYTHONNET_RUNTIME = "coreclr"` сбрасывается при новой сессии PowerShell.
+- **Рабочие папки:**
+  - проект: `D:\develop\eve`
+  - исходники Sanderling: `D:\develop\eve\Sanderling-main`
+  - библиотека для pythonnet: `D:\develop\eve\lib`
+
+---
+
+# 🛠️ Инструкция: пересборка библиотеки и перенос в рабочую папку
+
+Все команды — в **PowerShell**. Выполнять **по одной**, дожидаясь `PS>`.
+
+## Шаг 1. Перейти в папку проекта
+```powershell
+cd D:\develop\eve\Sanderling-main\implement\read-memory-64-bit
+```
+
+## Шаг 2. Проверить `.csproj`
+```powershell
+Get-Content .\read-memory-64-bit.csproj
+```
+В `<PropertyGroup>` должны быть:
+```xml
+<OutputType>Library</OutputType>
+<TargetFramework>net10.0-windows</TargetFramework>
+<PlatformTarget>x64</PlatformTarget>
+```
+Если нужно править — **только** `notepad .\read-memory-64-bit.csproj` (не через here-string!).
+
+## Шаг 3. Собрать
+```powershell
+dotnet build .\read-memory-64-bit.csproj -c Release
+```
+Ожидаем `bin\Release\net10.0-windows\read-memory-64-bit.dll`.
+
+## Шаг 4. Опубликовать со всеми зависимостями сразу в рабочую папку
+```powershell
+dotnet publish .\read-memory-64-bit.csproj -c Release -r win-x64 --self-contained false -o D:\develop\eve\lib
+```
+`-o` перезапишет содержимое `lib` свежими файлами.
+
+## Шаг 5. Проверить `lib`
+```powershell
+Get-ChildItem D:\develop\eve\lib | Select-Object Name, Length
+```
+Должны быть: `read-memory-64-bit.dll`, `Pine.Core.dll`, `McMaster.Extensions.CommandLineUtils.dll`, `System.Drawing.Common.dll`, `Microsoft.Extensions.*`, `System.Private.Windows.*`, `runtimes/`, `win/`.
+
+## Шаг 6. Проверить загрузку из Python
+```powershell
+cd D:\develop\eve
+$env:PYTHONNET_RUNTIME = "coreclr"
+python -c "import clr; clr.AddReference(r'D:\develop\eve\lib\read-memory-64-bit.dll'); import read_memory_64_bit as r; print('OK', r.EveOnline64)"
+```
+Ожидаем `OK <class 'read_memory_64_bit.EveOnline64'>`.
+
+> 💡 `$env:PYTHONNET_RUNTIME = "coreclr"` нужно задавать **в каждой новой сессии PowerShell** (или прописать в User-env: `[Environment]::SetEnvironmentVariable('PYTHONNET_RUNTIME','coreclr','User')`).
+
+---
+
+## 🗣️ Быстрый старт в новой сессии
+```powershell
+cd D:\develop\eve
+$env:PYTHONNET_RUNTIME = "coreclr"      # обязательно для pythonnet + .NET 10
+dsh web                                  # запуск DSH
+openspec --version                       # проверить OpenSpec
+dsh plugin --list --profile web          # проверить плагины
+```
+
+**Точка продолжения:** установка EVE на Sisi → проверка чтения памяти через `read_eve.py` (с реальным PID).
+
+
+------------------------------------------------------------------------
+
+## 📌 Финальное саммери проекта
+
+### 🎯 Цель
+Бот для EVE Online на базе **Sanderling** (чтение памяти) + **DeepSeek Harness** (AI-логика) + **OpenSpec** (планирование). Начать с **автопилота**, затем перейти к Безднам.
+
+---
+
+### ✅ Что сделано
+
+#### 1. Окружение (Windows 10 LTSC x64) — очищено и стабильно
+- Node.js 26.13.1, npm 11.20, pnpm 12.23, Corepack, Git 2.56, **Python 3.15.2**, VS Code 1.148.
+- **.NET SDK 10.0.404** + рантаймы 6.0.36, 8.0.34, 10.0.15 (+ WindowsDesktop) — в `C:\Program Files\dotnet\`.
+- **Visual Studio и Visual Studio Installer удалены** — сборка идёт через PowerShell + `dotnet build` (~1 с).
+- .NET 9 и старая папка `C:\Users\adm\AppData\Local\Microsoft\dotnet` удалены.
+- **User-env закреплено:**
+  - `DOTNET_ROOT = C:\Program Files\dotnet`
+  - `PYTHONNET_RUNTIME = coreclr`
+
+#### 2. DSH / OpenSpec
+- DSH CLI `@deepseek-ai/dsh@0.2.2-rc.5` установлен глобально, `dsh web` → `http://127.0.0.1:3080/`.
+- OpenSpec CLI 2.2.0, `openspec init` в `D:\develop\eve`, 7 навыков в `~/.agents/skills/`.
+- **API-ключ DeepSeek не куплен** — нужен `platform.deepseek.com`, Model ID `deepseek-flash`, вводить в DSH → Settings → Models → DeepSeek.
+
+#### 3. Sanderling — библиотека собирается и грузится ✅
+- Исходники: `D:\develop\eve\Sanderling-main\implement\read-memory-64-bit\`.
+- `.csproj` (править только через **notepad**): `<OutputType>Library</OutputType>`, `<PlatformTarget>x64</PlatformTarget>`, `<TargetFramework>net10.0-windows</TargetFramework>`.
+- **Сборка:**
+  ```powershell
+  cd D:\develop\eve\Sanderling-main\implement\read-memory-64-bit
+  dotnet build .\read-memory-64-bit.csproj -c Release
+  dotnet publish .\read-memory-64-bit.csproj -c Release -r win-x64 --self-contained false -o D:\develop\eve\lib
+  ```
+  (~1 с, `Сборка успешно выполнено`)
+- `D:\develop\eve\lib` содержит `read-memory-64-bit.dll`, `Pine.Core.dll`, `System.Drawing.Common.dll`, `Microsoft.Extensions.*`, `runtimes/`, `win/`, `.deps.json`.
+- **Проверка из Python:** `OK <class 'read_memory_64_bit.EveOnline64'>` ✅
+
+#### 4. Python ↔ .NET мост — работает ✅
+- `pythonnet` 3.2.1 (cp315), `pip` 26.3.
+- **API `EveOnline64`:**
+  | Метод | Сигнатура |
+  |---|---|
+  | `EnumeratePossibleAddressesForUIRootObjectsFromProcessId` | `IImmutableList<ulong>(Int32 pid)` |
+  | `ReadUITreeFromAddress` | `UITreeNode(UInt64 addr, IMemoryReader, Int32 depth)` — **третий аргумент = глубина** |
+  | `SerializeMemoryReadingNodeToJson` | `String(Object)` |
+- Reader: `MemoryReaderFromLiveProcess(Int32 pid)`.
+
+#### 5. Чтение памяти EVE — подтверждено на живом клиенте ✅
+- EVE на **Sisi**, PID **5024**, персонаж `Nuuri Asine Sunji`, в ангаре.
+- `read_eve.py`: 16 кандидатов, `UIRoot` на индексе 1, адрес `2539061739192`, `Desktop 1600×1000`.
+- `ui_tree_full.json` — полный дамп (598 КБ, глубина 999, ~19 с).
+- **Структура `UIRoot`:** `l_hint`, `l_dragging`, `l_menu`, `l_mloading`, `l_modal` (→ `SystemMenu:l_systemmenu`), `l_utilmenu`, `l_alwaysvisible`, `l_abovemain` (→ уведомления), `l_videoOverlay`, `l_infoBubble`, `l_main` (→ `ChatWindowStack`, **`LobbyWnd:lobbyWnd`**), `l_viewstate` (→ **`HangarLayer:l_hangar`**).
+- Панель корабля (щит/броня/капа) — внутри `l_hangar` или `lobbyWnd`, глубже 2-го уровня.
+
+#### 6. Скорость чтения — замерена ✅
+- Инициализация (поиск `UIRoot`) — **~20 с**, один раз при старте бота.
+- Тик (`ReadUITreeFromAddress(root, mem, 1..3)`) — **11–13 мс**, 12–37 КБ.
+- Вывод: для бота — инициализация 20 с один раз, дальше точечные чтения 10–15 мс.
+
+#### 7. Alternate UI — рабочая схема (статическая) ✅
+- **PineVM (`pine.exe`) не работает**: компиляция Elm падает по памяти (`VirtualAlloc MEM_COMMIT failed`) или виснет. **Удалён.**
+- **Рабочая схема — статический Alternate UI:**
+  - Файл: `D:\develop\eve\alternate-ui-static\alternate-ui.html`.
+  - Сервер: `cd D:\develop\eve\alternate-ui-static` → `python -m http.server 8000`.
+  - Открыть: `http://localhost:8000/alternate-ui.html` (Firefox: `D:\progs\FirefoxPortable\App\Firefox64\firefox.exe`).
+  - Режим **`From file`** → загрузить `D:\develop\eve\ui_tree_full.json`.
+  - Живой режим (`From live game client process`) недоступен без `pine.exe`.
+
+---
+
+### 📁 Текущее состояние `D:\develop\eve`
+```
+alternate-ui-static/   — alternate-ui.html (просмотрщик дерева)
+lib/                   — read-memory-64-bit.dll + зависимости
+openspec/              — планирование
+Sanderling-main/       — исходники Sanderling
+deepseek               — старое саммери (текстовый файл, оставлен)
+fast_tick.py           — быстрый тик (глубина 1–3, замер)
+read_eve.py            — полное чтение дерева + дамп JSON
+ui_tree.json           — лёгкий дамп (глубина 0)
+ui_tree_full.json      — полный дамп (598 КБ)
+```
+
+---
+
+### ⏳ Следующие шаги
+
+1. **Разобрать `ui_tree_full.json`** через статический Alternate UI (`From file`) → найти в `l_viewstate/l_hangar` и `l_main/lobbyWnd` узлы панели щита/брони/капы, индикатор варпа, кнопку дока.
+2. **Купить API-ключ DeepSeek** и ввести в DSH.
+3. **Каркас Python-проекта** `D:\develop\eve\bot\`:
+   - `state.py` — dataclass `ShipState`
+   - `parser.py` — JSON Sanderling → `ShipState` (точечные чтения по кэшированным адресам)
+   - `fsm.py` — FSM `Idle → NeedWarp → Warping → Arrived → Dock`
+   - `input.py` — `pyautogui` + рандомные задержки
+   - `mock_reader.py` — мок для тестов без игры
+   - `tests/` — прогон FSM на моках
+4. **Интеграция** `read_eve.py` вместо мока.
+5. **Тесты — только на Sisi.**
+
+---
+
+### ⚠️ Важные заметки
+
+- **PowerShell-ловушки:**
+  - here-string `@'...'@` ломает порядок строк → файлы править только через `notepad`.
+  - Многострочные команды выполняются в обратном порядке → по одной, дожидаясь `PS>`.
+  - При копировании длинных команд **теряются первые буквы** (`-Channel` → `-hannel`, `Arcitectus` → `rcitectus`) → вводить внимательно.
+  - `dotnet restore/build` в папке с `.csproj`+`.slnx` → указывать `.csproj` явно.
+  - `$env:PYTHONNET_RUNTIME = "coreclr"` сбрасывается в новой сессии (если не в User-env).
+  - `$env:DOTNET_ROOT` должен указывать на `C:\Program Files\dotnet` (не на старую папку .NET 9).
+- **PineVM/живой Alternate UI — тупик** на этой машине (память). Не тратить время, использовать статический `From file`.
+- **Python грузит .NET 10** из `C:\Program Files\dotnet`; `DOTNET_ROOT` в User-env обязателен.
+
+---
+
+### 🗣️ Быстрый старт в новой сессии
+```powershell
+cd D:\develop\eve
+dsh web
+openspec --version
+```
+
+**Просмотр дерева:**
+```powershell
+cd D:\develop\eve\alternate-ui-static
+python -m http.server 8000
+# Firefox: http://localhost:8000/alternate-ui.html → From file → ui_tree_full.json
+```
+
+**Чтение памяти (после запуска EVE):**
+```powershell
+cd D:\develop\eve
+python .\read_eve.py
+```
+
+**Пересборка библиотеки (если нужно):**
+```powershell
+cd D:\develop\eve\Sanderling-main\implement\read-memory-64-bit
+dotnet publish .\read-memory-64-bit.csproj -c Release -r win-x64 --self-contained false -o D:\develop\eve\lib
+```
+
+**Точка продолжения:** открыть `ui_tree_full.json` в Alternate UI (`From file`) → развернуть `l_viewstate/l_hangar` и `l_main/lobbyWnd` → найти элементы щита/брони/капы → начать каркас `D:\develop\eve\bot\`.

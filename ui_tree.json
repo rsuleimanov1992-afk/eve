@@ -1,0 +1,82 @@
+{
+    "pythonObjectAddress": "2539061739192",
+    "pythonObjectTypeName": "UIRoot",
+    "dictEntriesOfInterest": {
+        "_top": 0,
+        "_displayX": 0,
+        "children": {
+            "address": "2539061739248",
+            "pythonObjectTypeName": "PyChildrenList"
+        },
+        "_displayWidth": {
+            "int": "4629700416936871488",
+            "int_low32": 1600
+        },
+        "_opacity": 1,
+        "_left": 0,
+        "_height": {
+            "int": "2538325672936",
+            "int_low32": 1000
+        },
+        "_sr": {
+            "entriesOfInterest": {}
+        },
+        "_pickRadius": 0,
+        "_width": 1600,
+        "_displayY": 0,
+        "_displayHeight": 1000,
+        "_name": "Desktop"
+    },
+    "otherDictEntriesKeys": [
+        "_bgSpriteOutputMode",
+        "renderTargetStep",
+        "_glowBrightness",
+        "_forceUpdateAlignment",
+        "generateMipsStep",
+        "_overflowAnchoring",
+        "_glowHighlightBrightness",
+        "_cursor",
+        "isFullscreen",
+        "_elementId",
+        "renderObject",
+        "_dpiScaling",
+        "_bgRotation",
+        "_blurRenderTarget1",
+        "_blurRenderTarget0",
+        "_bgSprite",
+        "_pickState",
+        "_glowDistortion",
+        "isAffectedByPushAlignment",
+        "camera",
+        "_clipChildren",
+        "_minWidth",
+        "_depthMax",
+        "renderSteps",
+        "isPushAligned",
+        "_glowRenderTarget",
+        "_childrenAlignmentDirty",
+        "_bgBlendMode",
+        "_renderJob",
+        "_glowEnabled",
+        "_constructingBase",
+        "_backgroundlist",
+        "_alignFunc",
+        "sceneObject",
+        "_glowProcessStep",
+        "_align",
+        "_maxHeight",
+        "_glowHighlightCoords",
+        "_aspectRatio",
+        "_maxWidth",
+        "_bgSpriteEffect",
+        "_glowHighlightRadius",
+        "doesTakeFocus",
+        "_glowTargetSteps",
+        "_glowTransform",
+        "bgFill",
+        "_depthMin",
+        "_alignmentDirty",
+        "_minHeight"
+    ],
+    "children": null
+}
