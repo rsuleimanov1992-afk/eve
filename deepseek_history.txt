@@ -498,3 +498,185 @@ Get-Content "D:\develop\viir-bots\implement\applications\eve-online\eve-online-w
 - Вывод обрезается `...` → использовать `ForEach-Object { "$($_.FullName)" }` вместо `Select-Object`.
 - `$dir` надо задать **до** `Select-String`/`Get-ChildItem` (не после).
 - `-Filter` с массивом имён не работает → `ForEach-Object` по одному.
+
+
+
+
+=============================
+
+
+
+# 📌 Саммери проекта (актуальное)
+
+## 🎯 Цель
+Универсальная обвязка (рантайм) для ботов EVE Online. Сменные пакеты поведения поверх общего ядра. Стек: Sanderling (память) + DeepSeek (LLM) + OpenSpec (спеки).
+
+---
+
+## ✅ Окружение (Windows 10 LTSC x64)
+- Node 26.13.1, Python 3.15.2, .NET SDK 10.0.404 + рантаймы 6/8/10.
+- DSH `0.2.3-alpha.2` (`dsh web` → http://127.0.0.1:3080/), OpenSpec 2.3.0.
+- `PYTHONNET_RUNTIME = coreclr` (env User + в каждой сессии PowerShell).
+- API-ключ DeepSeek **не куплен** (нужен `platform.deepseek.com`, Model ID `deepseek-flash`).
+
+---
+
+## ✅ Sanderling + pythonnet
+- DLL: `D:\develop\eve\lib\read-memory-64-bit.dll` (собран из `Sanderling-main\implement\read-memory-64-bit`, Library/x64/net10.0-windows).
+- pythonnet 3.2.1, загрузка `OK <class 'read_memory_64_bit.EveOnline64'>`.
+- **API:** `EnumeratePossibleAddressesForUIRootObjectsFromProcessId(pid)`, `ReadUITreeFromAddress(addr, reader, depth)`, `SerializeMemoryReadingNodeToJson(node)` → JSON-строка → `json.loads` → dict.
+- Чтение: init ~20 с (один раз), тик depth 1–3 → 11–13 мс, 12–37 КБ.
+
+---
+
+## ✅ Архитектура (согласована)
+```
+DLL Sanderling → core/source.py → core/parser.py → core/state.py (GameState)
+                                                        ↓
+                                              packs/autopilot, packs/abyss
+                                                        ↓
+                                                    core/action.py → actuator
+```
+- Верхний уровень — **HFSM** (`Docked → InSpace → InAbyss → Critical`), внутри — **Behavior Tree**.
+- **LLM никогда не выдаёт Action** — только выбор пакета/цели.
+- `core/state.py` = контракт (dataclass'ы, 1:1 с Elm `ParsedUserInterface` от Viir). Без логики, без импортов кроме stdlib.
+- `core/parser.py` = единственный мост: dict → `ParsedUserInterface`. Не импортирует `lib/`.
+- `core/source.py` = единственная точка соприкосновения с DLL (`SanderlingSource` / `MockSource`).
+
+---
+
+## ✅ Источник контракта — Elm Viir
+Файлы прочитаны и зафиксированы:
+- `Common.elm` (5,6 КБ) — утилиты.
+- `ParseUserInterface.elm` (139 КБ) — все типы + `parse_*` функции.
+- `MemoryReading.elm` — форма `UITreeNode`: `pythonObjectAddress`, `pythonObjectTypeName`, `dictEntriesOfInterest: Dict[str, Value]`, `children: Maybe (List UITreeNodeChild)`.
+
+`EveOnline.elm` отдельно не существует — типы внутри `ParseUserInterface.elm`.
+
+**Решение:** парсер принимает `dict` (результат `json.loads` от `SerializeMemoryReadingNodeToJson`), не .NET-объект. Рефлексия pythonnet не нужна.
+
+---
+
+## ✅ Ключевое решение: один парсер, все поля Optional
+Дерево в ангаре и в космосе разное, но **файл сэмпла — один на состояние**, парсер — **один**. Различие по полям:
+- `station_window != None` → в ангаре
+- `station_window == None` и `ship_ui != None` → в космосе
+- `ship_ui.indication.maneuver_type` → Warp/Jump/Orbit/Approach
+
+FSM читает поля и решает. Двух парсеров нет. Так делают Viir, A-Bot, tehbot.
+
+---
+
+## ✅ Файлы в проекте (5 + сэмплы)
+```
+D:\develop\eve\
+├── core\
+│   ├── __init__.py      (пустой)
+│   ├── state.py         контракт ParsedUserInterface
+│   └── parser.py        dict → ParsedUserInterface
+├── tools\
+│   └── capture.py       PID → samples/*.json
+├── samples\
+│   ├── docked.json
+│   └── in_space.json
+├── check.py             samples/*.json → печать полей
+└── ui_tree_full.json    (старый, = docked по содержанию)
+```
+
+В git: `core/`, `tools/`, `check.py`, `README.md`, `.gitignore`, `openspec/`, `alternate-ui-static/alternate-ui.html`. Вне git: `lib/`, `Sanderling-main/`, `samples/*.json`, `ui_tree*.json`, `__pycache__`, `.venv`.
+
+---
+
+## ✅ Phase 1+2 парсера — готово
+Реализовано в `core/parser.py`:
+- Секция 0: `parse_from_json_dict`, `parse_from_json_file`.
+- Секция 1–3: `_to_int`, `_to_float`, `_to_bool`, `get_display_text` (включая Link-объект), `get_color_percent`, `get_rotation`, `get_opacity`.
+- Секция 4–6: `DisplayRegion`, `subtract_region_from_region`, `as_ui_tree_node_with_display_region` (occlusion), `list_descendants_with_display_region`.
+- Секция 7: `parse_number_truncating…`, `parse_overview_entry_distance_in_meters_from_text`.
+- Секция 8: `parse_ship_ui_from_ui_tree_root` (HP, cap, indication, modules, heat).
+- Секция 9: `parse_info_panel_container_from_ui_root` (location, route, agent missions, icons).
+- Секция 10: `parse_overview_window`, `parse_overview_window_entry`.
+- Секция 11–13: `parse_selected_item_window`, `parse_station_window` (undock/abort), `parse_neocom`, `parse_layer_abovemain`.
+- Секция 14: `parse_user_interface_from_ui_tree` — собирает всё.
+
+**Phase 3 (позже):** `parse_targets`, `parse_drones_window`, `parse_inventory_windows`, `parse_context_menus`, `parse_module_button_tooltip`, `parse_heat_status_tooltip`.
+
+---
+
+## 🚀 Как проверить (кратко)
+```powershell
+cd D:\develop\eve
+$env:PYTHONNET_RUNTIME = "coreclr"
+
+# 1. Снять (в ангаре)
+python tools\capture.py 5024 samples\docked.json
+# 2. Снять (в космосе)
+python tools\capture.py 5024 samples\in_space.json
+# 3. Проверить
+python check.py samples\docked.json
+python check.py samples\in_space.json
+```
+
+**Ожидаемо:**
+
+| | docked | in_space |
+|---|---|---|
+| `station` | True | False |
+| `undock` | True | — |
+| `ship_ui` | True | True |
+| `hp` | числа | числа |
+| `overviews` | 0–1 | ≥1 |
+
+Если `ship_ui: False` или `TypeError` — присылать вывод, чинить `state.py`/`parser.py`.
+
+---
+
+## ⏳ Точка продолжения
+1. Прогнать `capture.py` + `check.py` на обоих состояниях.
+2. Если зелёное — **Phase 3** парсера (targets, drones, inventory, context_menus, tooltips).
+3. Затем `core/action.py`, `core/source.py` (`SanderlingSource`/`MockSource`), `core/pack.py` (Protocol).
+4. Затем первый пакет — `packs/autopilot` (undock → warp → dock).
+5. Затем `packs/abyss` по `tehbot/behavior/Abyssal.iss`.
+6. Параллельно — `tests/contract/test_gamestate_invariants.py` (10 инвариантов).
+
+---
+
+## 🧭 Этапы HFSM Бездны (из `tehbot/behavior/Abyssal.iss`)
+```
+InStation? !StatusGreen → LoadAmmo/Drones→Repair→DropOff→Reload→Undock
+InSpace & !InAbyss → CheckStatus (40% пороги) → GoToAbyss / GoToStation
+InSpace & InAbyss → RunTheAbyss (JerksPresent: бой / зачистка → TouchTheConduit)
+```
+Хелперы для `packs/abyss/helpers.py`: `in_abyss`, `jerks_present`, `distant_trash` (Overmind/Tyrannos/Thunderchild/Leshak/Deepwatcher), `marshal_present` (TypeID 56176–56178), `lootboxes_present`, `mtu_deployed`.
+
+---
+
+## 📚 Референсы (`D:\develop\`, вне git)
+| Папка | Что |
+|---|---|
+| `viir-bots` | Elm-эталон парсера + автопилот (главный референс) |
+| `tehbot` | Логика Бездн (`behavior/Abyssal.iss`) |
+| `a-bot` | Архитектура на Sanderling |
+| `sanderling-upstream` | Свежие offsets, исходники ядра |
+| `eve-cv-bot` | Альтернатива через CV (резерв) |
+
+---
+
+## ⚠️ PowerShell-ловушки
+- Многострочные блоки выполняются в обратном порядке → по одной, ждать `PS>`.
+- here-string `@'...'@` ломает порядок → файлы через `notepad`.
+- `-Filter` с массивом не работает → `ForEach-Object`.
+- `dotnet build/publish` — указывать `.csproj` явно (рядом `.slnx`).
+- `.ps1` в UTF-8.
+
+---
+
+## 🗣️ Быстрый старт
+```powershell
+cd D:\develop\eve
+$env:PYTHONNET_RUNTIME = "coreclr"
+dsh web
+openspec --version    # 2.3.0
+dsh --version         # 0.2.3-alpha.2
+python check.py samples\docked.json
+```
