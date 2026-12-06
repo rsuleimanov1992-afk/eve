@@ -1,0 +1,217 @@
+# 📌 Саммери проекта (актуальное)
+
+## 🎯 Цель
+**Универсальная обвязка (рантайм) для ботов EVE Online** — сменные пакеты поведения поверх общего ядра. Первые пакеты: автопилот → Бездна. Стек: Sanderling (чтение памяти) + DeepSeek (LLM-планировщик) + OpenSpec (спеки).
+
+---
+
+## ✅ Окружение (Windows 10 LTSC x64) — стабильно
+- Node.js 26.13.1, npm 11.20, pnpm 12.23, Corepack, Git 2.56, **Python 3.15.2**, VS Code 1.148.
+- **.NET SDK 10.0.404** + рантаймы 6.0.36, 8.0.34, 10.0.15 (+WindowsDesktop) в `C:\Program Files\dotnet\`.
+- Visual Studio и Installer **удалены** — сборка через `dotnet build` (~1 с).
+- User-env: `DOTNET_ROOT = C:\Program Files\dotnet`, `PYTHONNET_RUNTIME = coreclr`.
+- Очищено ~1,34 ГБ в `C:\Users\adm`.
+
+---
+
+## ✅ Инструменты
+- **DSH:** `@deepseek-ai/dsh@0.2.3-alpha.2` (alpha), `dsh web` → `http://127.0.0.1:3080/`.
+  - Ошибки `[deepseek-account] response rejected` — косметические, не мешают.
+  - Откат при необходимости: `npm install -g @deepseek-ai/dsh@latest` + `dsh plugin --profile web update`.
+- **OpenSpec:** 2.3.0, 7 навыков в `~/.agents/skills`, команды `/openspec-*` работают.
+- **API-ключ DeepSeek не куплен** — нужен `platform.deepseek.com`, Model ID `deepseek-flash`, вводить в DSH → Settings → Models → DeepSeek.
+
+---
+
+## ✅ Sanderling — библиотека
+- Исходники: `D:\develop\eve\Sanderling-main\implement\read-memory-64-bit\`.
+- `.csproj` (править только через **notepad**): `<OutputType>Library</OutputType>`, `<PlatformTarget>x64</PlatformTarget>`, `<TargetFramework>net10.0-windows</TargetFramework>`.
+- Сборка:
+  ```powershell
+  cd D:\develop\eve\Sanderling-main\implement\read-memory-64-bit
+  dotnet build .\read-memory-64-bit.csproj -c Release
+  dotnet publish .\read-memory-64-bit.csproj -c Release -r win-x64 --self-contained false -o D:\develop\eve\lib
+  ```
+- `D:\develop\eve\lib` содержит `read-memory-64-bit.dll`, `Pine.Core.dll`, `System.Drawing.Common.dll`, `Microsoft.Extensions.*`, `runtimes/`, `win/`, `.deps.json`.
+
+---
+
+## ✅ Python ↔ .NET
+- `pythonnet` 3.2.1 (cp315), `pip` 26.3.
+- `$env:PYTHONNET_RUNTIME = "coreclr"` **в каждой новой сессии PowerShell** (или User-env).
+- **API `EveOnline64`:**
+
+| Метод | Сигнатура |
+|---|---|
+| `EnumeratePossibleAddressesForUIRootObjectsFromProcessId` | `IImmutableList<ulong>(Int32 pid)` |
+| `ReadUITreeFromAddress` | `UITreeNode(UInt64 addr, IMemoryReader, Int32 depth)` |
+| `SerializeMemoryReadingNodeToJson` | `String(Object)` |
+
+- Reader: `MemoryReaderFromLiveProcess(Int32 pid)`.
+- Загрузка из Python: `OK <class 'read_memory_64_bit.EveOnline64'>` ✅
+
+---
+
+## ✅ Чтение памяти EVE (Sisi)
+- PID **5024**, персонаж `Nuuri Asine Sunji`, в ангаре.
+- `read_eve.py`: 16 кандидатов, `UIRoot` на индексе 1, адрес `2539061739192`, Desktop 1600×1000.
+- `ui_tree_full.json` — полный дамп (598 КБ, глубина 999, ~19 с).
+- **Структура `UIRoot`:** `l_hint`, `l_dragging`, `l_menu`, `l_mloading`, `l_modal` (→ `SystemMenu:l_systemmenu`), `l_utilmenu`, `l_alwaysvisible`, `l_abovemain` (→ уведомления), `l_videoOverlay`, `l_infoBubble`, `l_main` (→ `ChatWindowStack`, **`LobbyWnd:lobbyWnd`**), `l_viewstate` (→ **`HangarLayer:l_hangar`**).
+- **Скорость:** инициализация ~20 с (один раз), тик `ReadUITreeFromAddress(root, mem, 1..3)` — 11–13 мс, 12–37 КБ.
+
+---
+
+## ✅ Alternate UI (статический)
+- **PineVM (`pine.exe`) не работает** (компиляция Elm падает по памяти). Удалён.
+- Рабочая схема:
+  ```powershell
+  cd D:\develop\eve\alternate-ui-static
+  python -m http.server 8000
+  # Firefox: http://localhost:8000/alternate-ui.html → From file → ui_tree_full.json
+  ```
+
+---
+
+## ✅ Git
+- **GitHub:** https://github.com/rsuleimanov1992-afk/eve
+- `main`, `working tree clean`, синхронизировано с `origin/main`.
+- **В git:** `.gitignore`, `README.md`, `read_eve.py`, `fast_tick.py`, `alternate-ui-static/alternate-ui.html`, `openspec/`.
+- **Вне git:** `lib/`, `Sanderling-main/`, `ui_tree*.json`, `deepseek`, `__pycache__`, `.venv`, `.vscode`, `*.log`.
+
+---
+
+## 📁 Структура `D:\develop\eve`
+```
+alternate-ui-static/   — alternate-ui.html
+lib/                   — read-memory-64-bit.dll + зависимости
+openspec/              — планирование
+Sanderling-main/       — исходники Sanderling
+deepseek               — старое саммери
+fast_tick.py           — быстрый тик (глубина 1–3, замер скорости)
+read_eve.py            — полное чтение дерева + JSON-дамп
+ui_tree.json           — лёгкий дамп (глубина 0)
+ui_tree_full.json      — полный дамп (598 КБ)
+README.md, .gitignore
+```
+
+---
+
+## 🏗️ Архитектура универсальной обвязки (согласована)
+```
+core/           — НЕ зависит от packs/
+  source.py     — MemorySource, SanderlingSource, MockSource
+  state.py      — GameState (нормализованный)
+  action.py     — декларативные Action
+  actuator.py   — PyAutoGUIActuator / NoOpActuator
+  runtime.py    — snapshot → pack.tick → execute
+  recorder.py   — запись/воспроизведение
+packs/
+  autopilot/    — BehaviorPack + BT
+  abyss/        — BehaviorPack + BT
+llm/            — DeepSeek: только выбор pack/цели, не Action
+specs/          — OpenSpec-контракты
+```
+- Верхний уровень — **HFSM** (`Docked → InSpace → InAbyss → Critical`).
+- Внутри — **Behavior Tree**.
+- **LLM никогда не выдаёт Action напрямую** — только цель/выбор пакета.
+
+---
+
+## 📚 Контракт `GameState`
+- Эталон — тип **`ParsedUserInterface`** из Elm-модуля `EveOnline.ParseUserInterface` (Viir/bots).
+- `read-memory-64-bit` отдаёт **сырое дерево** — нужен **свой Python-парсер**.
+- Решение: **портировать** нужные функции с Elm на Python (не тянуть Elm через JS-порты).
+- Первый порт: `parseLocation`, `parseShipUI`, `parseOverview`; позже + `parseInventory`.
+
+---
+
+## 🧭 Этапы FSM Бездны (из `tehbot/behavior/Abyssal.iss`)
+
+**Верхний цикл `CheckForWork`:**
+```
+InStation?
+  ├─ !StatusGreen → LoadAmmo/Drones → Repair → DropOffLoot → ReloadAmmo
+  ├─ Halt → Stop
+  └─ StatusGreen → Undock
+InSpace & !InAbyss?
+  ├─ !StatusChecked → CheckStatus (пороги 40%: аммо/дроны/нано/карго<100m³, структура<100%, HiSlot0 damage>25)
+  ├─ StatusGreen → GoToAbyss (варп на BM → активировать филамент)
+  └─ !StatusGreen → GoToStation (варп на HomeBase BM)
+InSpace & InAbyss → RunTheAbyss
+```
+
+**`RunTheAbyss` — два подсостояния по `JerksPresent`:**
+- **Бой:** наркотики при щит/броня <40%; навигация по матрице `UseMTU × DistantTrash` — orbit Cache/Wreck 2.5 км, MTU 5 км, элитки 15–27 км, кондуит 15 км; спец-кейс Marshal 10 км.
+- **Зачистка:** `CmdReloadAmmo` → ремонт HiSlot0 наниткой → loot (MTU: подход 1 км → LootAll → Scoop; без MTU: 2 км к Wreck → Open+LootAll) → `CmdStopShip` → `TouchTheConduit`.
+
+**`TouchTheConduit` → `ConduitActivation`:** approach ≤2.5 км → Activate; **Transfer** = следующая комната, **Origin** = выход из абисса.
+
+**Хелперы (перенос 1:1 в `parser.py`):** `JerksPresent`, `DistantTrash` (Overmind/Tyrannos/Thunderchild/Leshak/Deepwatcher), `MarshalPresent` (TypeID 56176–56178), `LootboxesPresent`, `MTUDeployed`, `InAbyss` (Unstable Abyssal Depths / Transfer / Origin Conduit).
+
+**Использование:**
+- `packs/abyss/` реализует эти состояния как HFSM+BT.
+- `parser.py` даёт предикаты (`JerksPresent`, `DistantTrash`, …).
+- `packs/autopilot/` берёт только `GoToAbyss` / `GoToStation` + `Traveling`.
+
+---
+
+## 📁 Найденные эталонные файлы (viir-bots)
+| Файл | Путь | Размер |
+|---|---|---|
+| `ParseUserInterface.elm` | `D:\develop\viir-bots\implement\applications\eve-online\eve-online-warp-to-0-autopilot\EveOnline\ParseUserInterface.elm` | 139 КБ (типы в 27–288) |
+| `Common.elm` | `D:\develop\viir-bots\implement\applications\eve-online\eve-online-warp-to-0-autopilot\Common.elm` | 5,6 КБ |
+
+Отдельного `EveOnline.elm` в `D:\develop` **нет** — типы внутри `ParseUserInterface.elm`. Уточним по импортам.
+
+---
+
+## 📚 Референсы (`D:\develop\`, вне репозитория `eve`)
+| Папка | Что даёт |
+|---|---|
+| `tehbot` | Логика Бездн (`behavior/Abyssal.iss`) — только идеи, ISXEVE-инъекция |
+| `a-bot` | Архитектура на Sanderling: парсинг, задачи |
+| `sanderling-upstream` | Свежие offsets, исходники ядра |
+| `viir-bots` | Современные боты на Elm/BotLab (эталон парсера + автопилот) |
+| `eve-cv-bot` | Альтернатива через CV/ML (резерв) |
+
+---
+
+## ⏳ Точка продолжения
+1. Собрать `_for_deepseek.txt`:
+   ```powershell
+   $out = "D:\develop\_for_deepseek.txt"
+   Remove-Item $out -ErrorAction SilentlyContinue
+   "===== Common.elm =====" | Out-File $out -Encoding utf8
+   Get-Content "D:\develop\viir-bots\implement\applications\eve-online\eve-online-warp-to-0-autopilot\Common.elm" | Out-File $out -Append -Encoding utf8
+   "`n===== ParseUserInterface.elm (1-320) =====" | Out-File $out -Append -Encoding utf8
+   Get-Content "D:\develop\viir-bots\implement\applications\eve-online\eve-online-warp-to-0-autopilot\EveOnline\ParseUserInterface.elm" -TotalCount 320 | Out-File $out -Append -Encoding utf8
+   ```
+2. Прислать содержимое.
+3. Я выдаю:
+   - Python-датакласс `GameState` 1:1 с Elm-типами;
+   - список функций для первого порта (автопилот → 3–4, Бездна → +2–3);
+   - уточнение, нужен ли родительский `EveOnline.elm` по импортам.
+
+**Дальше:** разбор `ui_tree_full.json` (`l_viewstate/l_hangar`, `l_main/lobbyWnd`) → каркас `bot/`.
+
+---
+
+## ⚠️ PowerShell-ловушки (подтверждены)
+- Блок многострочных команд выполняется **в обратном порядке** → по одной, ждать `PS>`.
+- here-string `@'...'@` ломает порядок строк → файлы править через `notepad`.
+- Вывод `Select-Object FullName` обрезается `...` → `ForEach-Object { "$($_.FullName)" }`.
+- `$dir` задавать **до** `Get-ChildItem`/`Select-String`.
+- `-Filter` с массивом имён не работает → `ForEach-Object` по одному.
+- `dotnet build/publish` — указывать `.csproj` явно (рядом лежит `.slnx`).
+- `.ps1` сохранять в UTF-8.
+
+---
+
+## 🗣️ Быстрый старт новой сессии
+```powershell
+cd D:\develop\eve
+$env:PYTHONNET_RUNTIME = "coreclr"
+dsh web
+openspec --version    # ожидаем 2.3.0
+dsh --version         # ожидаем 0.2.3-alpha.2
+```
