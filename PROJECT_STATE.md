@@ -320,15 +320,14 @@ Get-Process exefile | Select-Object Id, MainWindowTitle   # PID
 
 ## ⏳ Точка продолжения
 
-1. `git add core\ tools\ check.py README.md PROJECT_STATE.md ABYSS-STAGE-1.md REFACTOR-PLAN.md` → commit → push.
-2. Снять 3 сэмпла: `with_targets`, `with_context_menu`, `with_inventory`.
-3. Прогнать `debug.py` → зафиксировать имена типов.
-4. **(Опционально, но рекомендуется)** Разбить `parser.py` → `core/parser/` по `REFACTOR-PLAN.md`.
-5. Написать Phase 3: `parse_targets` → `parse_overview_windows` → `parse_context_menus` → `parse_inventory_windows` → `parse_module_button_tooltip`.
-6. **`core/action.py`, `core/actuator.py`, `core/source.py`, `core/pack.py`, `core/runtime.py`.**
-7. **Первый пакет — `packs/autopilot` (undock → warp → dock).** Разминка.
-8. **`packs/abyss` (Kestrel T0 Dark).**
-9. Параллельно — `tests/contract/test_gamestate_invariants.py`.
+1. Снять 3 сэмпла: `with_targets`, `with_context_menu`, `with_inventory`.
+2. Прогнать `debug.py` → зафиксировать имена типов.
+3. **(Опционально, но рекомендуется)** Разбить `parser.py` → `core/parser/` по `REFACTOR-PLAN.md`.
+4. Написать Phase 3: `parse_targets` → `parse_overview_windows` → `parse_context_menus` → `parse_inventory_windows` → `parse_module_button_tooltip`.
+5. **`core/action.py`, `core/actuator.py`, `core/source.py`, `core/pack.py`, `core/runtime.py`.**
+6. **Первый пакет — `packs/autopilot` (undock → warp → dock).** Разминка.
+7. **`packs/abyss` (Kestrel T0 Dark).**
+8. Параллельно — `tests/contract/test_gamestate_invariants.py`.
 
 ---
 
