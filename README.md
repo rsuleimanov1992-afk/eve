@@ -1,11 +1,46 @@
-# README.md
+## Да, нужно — в README остались устаревшие вещи
+
+После решений v6 (ракетный курс, отказ от дронов, `ABYSS-STAGE-1.md`) в README устарело:
+
+| Место | Что не так |
+|---|---|
+| Статус | «Phase 3 (targets, drones, inventory, context_menus) — в работе» — дроны не нужны, Phase 3 ещё не начат |
+| Phase 3 список | `parse_drones_window` — **не нужен** (курс — ракеты) |
+| Точка продолжения п.2 | «…→ `parse_drones_window` → tooltips» — убрать дронов |
+| Известные ограничения | «`parse_targets`, `drones`, `inventory`, `context_menus` — не реализованы» — дроны не будут реализованы |
+| Нет ссылки | На `ABYSS-STAGE-1.md` |
+| Нет упоминания | Ракетного курса (Kestrel → Corax/Hookbill → Caracal → …) |
+| Структура | Нет `ABYSS-STAGE-1.md` в дереве |
+
+---
+
+## Что исправить (минимально)
+
+1. **Статус:** «Phase 1+2 готовы. Phase 3 (targets, overview, context_menus, inventory, tooltips) — следующий шаг. **Курс — только ракетные корабли, дроны не рассматриваем.**»
+2. **Phase 3 список:** убрать `parse_drones_window`, добавить ссылку «подробности — `ABYSS-STAGE-1.md`».
+3. **Точка продолжения п.2:** без `parse_drones_window`.
+4. **Известные ограничения:** «`parse_drones_window` — не планируется (курс — ракеты)».
+5. **Структура:** добавить `ABYSS-STAGE-1.md`.
+6. **Новый короткий раздел** «Бездна — Этап 1»: 3–4 строки + ссылка на `ABYSS-STAGE-1.md`.
+7. **Git:** добавить `ABYSS-STAGE-1.md` в список «В git».
+
+---
+
+## Обновлённый README.md (целиком)
 
 ```markdown
 # EVE Online Bot
 
 Универсальная обвязка (рантайм) для ботов EVE Online: чтение памяти через **Sanderling**, нормализованный контракт `GameState`, сменные пакеты поведения поверх общего ядра. Стек: Sanderling (память) + DeepSeek (LLM-планировщик) + OpenSpec (спеки). Первые пакеты: автопилот → Бездна.
 
-**Текущий статус:** связка `DLL → JSON → parser → state` проверена end-to-end на живом клиенте (docked + in_space). Phase 1+2 парсера готовы. Phase 3 (targets, drones, inventory, context_menus) — в работе.
+**Текущий статус:** связка `DLL → JSON → parser → state` проверена end-to-end на живом клиенте (docked + in_space). Phase 1+2 парсера готовы. Phase 3 (targets, overview, context_menus, inventory, tooltips) — следующий шаг.
+
+**Курс Бездны:** только ракетные корабли (missiles). Дроны не рассматриваем. Подробности — `ABYSS-STAGE-1.md`.
+
+**Документы:**
+- `README.md` (этот файл) — как запустить.
+- `PROJECT_STATE.md` — состояние кода, прогресс, точка продолжения.
+- `ABYSS-STAGE-1.md` — аналитика Бездны Этап 1 (Kestrel, T0 Dark, ракетный путь).
 
 ---
 
@@ -34,10 +69,12 @@ D:\develop\eve\
 ├── fast_tick.py               # старый замер скорости тика
 ├── ui_tree.json               # лёгкий дамп (depth 0)
 ├── ui_tree_full.json          # полный дамп (598 КБ, ≈ docked)
-└── README.md
+├── README.md                  # этот файл
+├── PROJECT_STATE.md           # состояние кода
+└── ABYSS-STAGE-1.md           # аналитика Бездны Этап 1 (Kestrel)
 ```
 
-**В git:** `core/`, `tools/`, `check.py`, `README.md`, `.gitignore`, `openspec/`, `alternate-ui-static/alternate-ui.html`, `read_eve.py`, `fast_tick.py`.
+**В git:** `core/`, `tools/`, `check.py`, `README.md`, `PROJECT_STATE.md`, `ABYSS-STAGE-1.md`, `.gitignore`, `openspec/`, `alternate-ui-static/alternate-ui.html`, `read_eve.py`, `fast_tick.py`.
 
 **Вне git:** `lib/`, `Sanderling-main/`, `samples/*.json`, `ui_tree*.json`, `__pycache__`, `.venv`, `.vscode`, `*.log`.
 
@@ -203,7 +240,20 @@ import read_memory_64_bit as r
 - **Station:** `undock_button`, `abort_undock_button` по тексту кнопки.
 - **Прочее:** `SelectedItemWindow.orbit_button`, `Neocom.clock`, `LayerAbovemain.quick_message`.
 
-**Phase 3 (позже):** `parse_targets`, `parse_drones_window`, `parse_inventory_windows`, `parse_context_menus`, `parse_module_button_tooltip`, `parse_heat_status_tooltip`.
+**Phase 3 (следующий шаг):** `parse_targets` → `parse_overview_windows` (расширить) → `parse_context_menus` → `parse_inventory_windows` → `parse_module_button_tooltip` → `parse_heat_status_tooltip`. Подробности — `ABYSS-STAGE-1.md`.
+
+**Не планируется:** `parse_drones_window` (курс — только ракеты, без дронов).
+
+---
+
+## Бездна — Этап 1 (кратко)
+
+- **Корабль:** Kestrel (ракетный фрегат, ~4.4M ISK, DPS 82, танк 33 EHP/s, ~800k SP).
+- **Tier:** T0 Tranquil, филамент **Dark**, доход ~12–25M ISK/ч.
+- **Стратегия выживания:** в Бездне нельзя варпать — выживание через приоритизацию целей, кайтинг (orbit 1 км, `Devoted Hunter` 500 м), перегрев при угрозе, **выход через кондуит** при провале.
+- **Логика:** портируется из `tehbot` (`obj_PrioritizedTargets`, `FightOrFlight`, `AutoModule`) + EVE Uni + форумы. Реализация — своя (Sanderling + PyAutoGUI).
+
+**Полный документ:** `ABYSS-STAGE-1.md`.
 
 ---
 
@@ -213,7 +263,8 @@ import read_memory_64_bit as r
 - `module_buttons: 3` — зависит от корабля; проверить на боевом с 8+ модулями.
 - `entries_headers` в Overview на Sisi могут отличаться от Elm-эталона — проверить `cells_texts` на боевых целях.
 - RU-клиент не поддерживается: тексты кнопок и system-name приходят с `<localized>`-обёрткой.
-- `parse_targets`, `drones`, `inventory`, `context_menus` — не реализованы.
+- `parse_targets`, `inventory`, `context_menus` — не реализованы (Phase 3).
+- `parse_drones_window` — **не планируется** (курс — ракеты).
 
 ---
 
@@ -251,14 +302,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 ### Точка продолжения
 
-1. `git add core\ tools\ check.py README.md` → commit → push (убедиться, что `samples/*.json` в `.gitignore`).
-2. **Phase 3** парсера:
+1. `git add core\ tools\ check.py README.md PROJECT_STATE.md ABYSS-STAGE-1.md` → commit → push (убедиться, что `samples/*.json` в `.gitignore`).
+2. **Phase 3** парсера (порядок — под Kestrel T0, см. `ABYSS-STAGE-1.md`):
    - Снять 3 сэмпла: `with_targets`, `with_context_menu`, `with_inventory`.
    - Прогнать `debug.py` → зафиксировать реальные имена типов.
-   - Написать `parse_targets` → `parse_context_menus` → `parse_inventory_windows` → `parse_drones_window` → tooltips.
+   - Написать `parse_targets` → `parse_overview_windows` (расширить) → `parse_context_menus` → `parse_inventory_windows` → `parse_module_button_tooltip`.
 3. `core/action.py`, `core/source.py`, `core/pack.py`, `core/runtime.py`.
-4. Первый пакет — `packs/autopilot` (undock → warp → dock).
-5. `packs/abyss` по `tehbot/behavior/Abyssal.iss`.
+4. Первый пакет — `packs/autopilot` (undock → warp → dock) — разминка.
+5. `packs/abyss` по `ABYSS-STAGE-1.md` (Kestrel T0 Dark).
 6. `tests/contract/test_gamestate_invariants.py`.
 
 ### Референсы (`D:\develop\`, вне git)
@@ -266,8 +317,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 | Папка | Что |
 |---|---|
 | `viir-bots` | Elm-эталон парсера + автопилот (главный референс) |
-| `tehbot` | Логика Бездн (`behavior/Abyssal.iss`) |
+| `tehbot` | Логика Бездн (`Abyssal.iss`, `obj_PrioritizedTargets`, `FightOrFlight`, `AutoModule`) |
 | `a-bot` | Архитектура на Sanderling |
 | `sanderling-upstream` | Свежие offsets, исходники ядра |
 | `eve-cv-bot` | Альтернатива через CV (резерв) |
 ```
+
+---
+
+**Что изменилось:** курс только ракеты, добавлен `ABYSS-STAGE-1.md` (в документы, структуру, git, точку продолжения), убран `parse_drones_window` везде, Phase 3 переупорядочен под Kestrel, добавлен короткий раздел «Бездна — Этап 1».

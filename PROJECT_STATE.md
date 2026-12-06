@@ -1,7 +1,15 @@
-# 📌 Состояние проекта (v5)
+# PROJECT_STATE.md (v6)
+
+```markdown
+# 📌 Состояние проекта (v6)
 
 ## 🎯 Цель
 Универсальная обвязка для ботов EVE Online. Сменные пакеты поведения поверх общего ядра. Первые пакеты: автопилот → Бездна. Стек: Sanderling (память) + DeepSeek (LLM) + OpenSpec (спеки).
+
+**Документы:**
+- `PROJECT_STATE.md` (этот файл) — состояние кода, прогресс, точка продолжения.
+- `ABYSS-STAGE-1.md` — аналитика Бездны Этап 1 (Kestrel, T0 Dark, ракетный путь).
+- `README.md` — как запустить.
 
 ---
 
@@ -76,7 +84,7 @@ import read_memory_64_bit as r
 
 ## ✅ Git
 - **GitHub:** https://github.com/rsuleimanov1992-afk/eve, `main`, синхронизировано с `origin/main`.
-- **В git:** `core/`, `tools/`, `check.py`, `README.md`, `.gitignore`, `openspec/`, `alternate-ui-static/alternate-ui.html`, `read_eve.py`, `fast_tick.py`.
+- **В git:** `core/`, `tools/`, `check.py`, `README.md`, `PROJECT_STATE.md`, `ABYSS-STAGE-1.md`, `.gitignore`, `openspec/`, `alternate-ui-static/alternate-ui.html`, `read_eve.py`, `fast_tick.py`.
 - **Вне git:** `lib/`, `Sanderling-main/`, `samples/*.json`, `ui_tree*.json`, `deepseek`, `__pycache__`, `.venv`, `.vscode`, `*.log`.
 
 ---
@@ -131,8 +139,9 @@ D:\develop\eve\
 │   ├── docked.json      ~636 KB
 │   └── in_space.json    ~1177 KB
 ├── check.py             samples/*.json → печать полей
-├── README.md
+├── README.md            как запустить
 ├── PROJECT_STATE.md     (этот файл)
+├── ABYSS-STAGE-1.md     аналитика Бездны Этап 1 (Kestrel)
 ├── ui_tree_full.json    (старый, ≈ docked)
 ├── ui_tree.json         (лёгкий, depth 0)
 ├── read_eve.py          (старый, полный дамп)
@@ -152,6 +161,7 @@ D:\develop\eve\
 | `check.py` | ✅ работает |
 | `samples/docked.json`, `samples/in_space.json` | ✅ сняты |
 | `README.md` | ✅ готов |
+| `ABYSS-STAGE-1.md` | ✅ готов |
 | `samples/with_targets.json` и др. | ⏳ нужно снять |
 
 ---
@@ -209,9 +219,52 @@ system: Mettle sec: 100
 
 ---
 
-## ⏳ Phase 3 — что нужно и почему нет данных
+## ✅ Аналитика Бездны — Этап 1 (кратко)
 
-**Парсеры:** `parse_targets`, `parse_drones_window`, `parse_inventory_windows`, `parse_context_menus`, `parse_module_button_tooltip`, `parse_heat_status_tooltip`.
+**Полный документ:** `ABYSS-STAGE-1.md`.
+
+### Корабль и Tier
+- **Kestrel** (ракетный фрегат), фит ~4.4M ISK, DPS 82 (120 с T2 launchers), танк 33 EHP/s, требуется ~800k SP.
+- **T0 Tranquil, филамент Dark.** Доход ~12–25M ISK/ч. Таймер 20 мин.
+- Потеря ~4M ISK — не катастрофа, тестовый стенд для всего цикла.
+
+### Курс — только ракетные корабли (missiles)
+- **Отказ от дронов.** Дроны усложняют логику (запуск, отзыв, HP, позиционирование) без выигрыша на старте.
+- **`parse_drones_window` НЕ нужен** и не будет нужен.
+- Прогрессия без смены логики: **Kestrel (T0) → Corax/Hookbill (T1) → Caracal → Caracal Navy Issue → Cerberus**.
+
+### Стратегия выживания (КРИТИЧНО)
+- **В Бездне нельзя варпать.** «Варп в safe spot» **не существует** — единственные выходы: Transfer/Origin кондуит или 20-мин таймер.
+- Выживание через: (1) приоритизацию целей, (2) кайтинг (orbit 1 км / Devoted Hunter 500 м / кайтинг 10 км), (3) перегрев при угрозе, (4) **выход через кондуит** при провале.
+
+### Логика из референсов, реализация — своя
+- **Из `tehbot`:** `obj_PrioritizedTargets` (приоритеты), `FightOrFlight` (бой/выход), `AutoModule` (харднеры/перегрев), `Abyssal.iss` (HFSM цикла).
+- **Из EVE Uni / форумов:** фит Kestrel, «run-enders» (`Skybreaker Disparu Troop`, `Devoted Hunter`), orbit 1 км, перегрев при щите ≤50%.
+- **НЕ берём:** код `EVE:*` (LavishScript/ISXEVE), инъекцию. У нас Sanderling + PyAutoGUI (клики/клавиши).
+
+### Пререквизиты (готовит человек)
+1. Филаменты Dark T0 в карго.
+2. Две «зелёные» букмарки: **Станция** + **Safe Spot**.
+3. Боезапас на станции.
+4. Kestrel фичен и в доке.
+
+**Бот НЕ делает:** покупку, фит, логистику, продажу лута.
+
+---
+
+## ⏳ Phase 3 — что нужно и в каком порядке
+
+**С учётом курса «только ракеты, Kestrel T0»:**
+
+| Приоритет | Парсер | Зачем |
+|---|---|---|
+| 1 | `parse_targets` | Приоритизация целей в баре |
+| 2 | `parse_overview_windows` (расширить) | Типы целей (`Skybreaker`, `Devoted Hunter`), дистанции |
+| 3 | `parse_context_menus` | Orbit/Approach/Loot All — основа цикла |
+| 4 | `parse_inventory_windows` | Филаменты, аммо, карго |
+| 5 | `parse_module_button_tooltip` | `optimalRange` (проверка дистанции) |
+| 6 | `parse_heat_status_tooltip` | Heat status (перегрев) |
+| ❌ | ~~`parse_drones_window`~~ | **Не нужен** (курс — ракеты) |
 
 **Референс:** `ParseUserInterface.elm` (полный, 139 КБ) — код есть по чему писать.
 
@@ -230,9 +283,8 @@ Get-Process exefile | Select-Object Id, MainWindowTitle   # PID
 | `with_targets.json` | залочить 3–4 цели (Ctrl+клик) | `python tools\capture.py <PID> samples\with_targets.json` |
 | `with_context_menu.json` | правый клик по объекту, мышь не двигать | `python tools\capture.py <PID> samples\with_context_menu.json` |
 | `with_inventory.json` | открыть Inventory (Alt+T) → карго | `python tools\capture.py <PID> samples\with_inventory.json` |
-| `with_drones.json` | открыть Drone Window (Shift+F) → дроны в космос | `python tools\capture.py <PID> samples\with_drones.json` |
 
-После каждого — `python tools\debug.py samples\<файл>.json` → смотрим Top-25 типов → убеждаемся, что `TargetInBar` / `ContextMenu` / `InventoryPrimary` / `DroneView` реально в дереве.
+После каждого — `python tools\debug.py samples\<файл>.json` → смотрим Top-25 типов → убеждаемся, что `TargetInBar` / `ContextMenu` / `InventoryPrimary` реально в дереве.
 
 **Минимум для старта Phase 3: 3 сэмпла** — targets, context_menu, inventory.
 
@@ -245,30 +297,33 @@ Get-Process exefile | Select-Object Id, MainWindowTitle   # PID
 ---
 
 ## ⏳ Точка продолжения
-1. `git add core\ tools\ check.py README.md PROJECT_STATE.md` → commit → push (убедиться, что `samples/*.json` в `.gitignore`).
+1. `git add core\ tools\ check.py README.md PROJECT_STATE.md ABYSS-STAGE-1.md` → commit → push (убедиться, что `samples/*.json` в `.gitignore`).
 2. Снять 3 сэмпла: `with_targets`, `with_context_menu`, `with_inventory`.
 3. Прогнать `debug.py` на каждом → зафиксировать реальные имена типов.
-4. Написать Phase 3: сначала `parse_targets` (для Бездны), потом `parse_context_menus` (для автопилота), потом `parse_inventory_windows`.
+4. Написать Phase 3 в порядке приоритета (см. таблицу выше): `parse_targets` → `parse_overview` (расширить) → `parse_context_menus` → `parse_inventory_windows` → `parse_module_button_tooltip`.
 5. Проверить через `check.py` (расширить вывод под targets/inventory/context).
 6. `core/action.py`, `core/source.py`, `core/pack.py`, `core/runtime.py`.
-7. Первый пакет — `packs/autopilot` (undock → warp → dock).
-8. `packs/abyss`.
+7. Первый пакет — `packs/autopilot` (undock → warp → dock) — как разминка перед `abyss`.
+8. `packs/abyss` по `ABYSS-STAGE-1.md` (Kestrel T0 Dark).
 9. Параллельно — `tests/contract/test_gamestate_invariants.py`.
 
 ---
 
-## 🧭 Этапы HFSM Бездны (из `tehbot/behavior/Abyssal.iss`)
+## 🧭 HFSM Бездны (адаптировано под Kestrel T0, см. ABYSS-STAGE-1.md)
 ```
-InStation? !StatusGreen → LoadAmmo/Drones→Repair→DropOff→Reload→Undock
-InSpace & !InAbyss → CheckStatus (40% пороги) → GoToAbyss / GoToStation
-InSpace & InAbyss → RunTheAbyss (JerksPresent: бой / зачистка → TouchTheConduit)
+Docked → Undocking → WarpToSafeSpot → ActivatingFilament →
+InAbyssCombat:
+  ├─ PrioritizeTargets (Skybreaker > Devoted Hunter > LANCE > ближайший)
+  ├─ MaintainRange (orbit 1 км / Devoted Hunter 500 м / кайтинг 10 км)
+  ├─ ManageModules (перегрев при угрозе, шилд-бустер)
+  ├─ EmergencyExit (подход к кондуиту при провале)
+  ├─ ReloadingAmmo
+  └─ Looting (MTU 1 км LootAll / Wreck 2 км)
+→ ActivatingConduit → WarpToStation → Docking → Docked
 ```
-**Подсостояния:**
-- Бой: наркотики при щит/броня <40%; orbit Cache/Wreck 2.5 км, MTU 5 км, элитки 15–27 км, кондуит 15 км; Marshal 10 км.
-- Зачистка: `CmdReloadAmmo` → ремонт HiSlot0 → loot → `CmdStopShip` → `TouchTheConduit`.
-- `TouchTheConduit`: approach ≤2.5 км → Activate; Transfer = следующая, Origin = выход.
+**При потере корабля** → `Critical`.
 
-**Хелперы для `packs/abyss/helpers.py`:** `in_abyss`, `jerks_present`, `distant_trash` (Overmind/Tyrannos/Thunderchild/Leshak/Deepwatcher), `marshal_present` (TypeID 56176–56178), `lootboxes_present`, `mtu_deployed`.
+**Отличие от `tehbot`:** `tehbot` использует дроновую логику (`DroneControl`, `JerksPresent` → 2 подсостояния); мы — только ракеты и Kestrel T0.
 
 ---
 
@@ -276,7 +331,7 @@ InSpace & InAbyss → RunTheAbyss (JerksPresent: бой / зачистка → T
 | Папка | Что |
 |---|---|
 | `viir-bots` | Elm-эталон парсера + автопилот (главный референс) |
-| `tehbot` | Логика Бездн (`behavior/Abyssal.iss`) |
+| `tehbot` | Логика Бездн (`Abyssal.iss`, `obj_PrioritizedTargets`, `FightOrFlight`, `AutoModule`) |
 | `a-bot` | Архитектура на Sanderling |
 | `sanderling-upstream` | Свежие offsets, исходники ядра |
 | `eve-cv-bot` | Альтернатива через CV (резерв) |
@@ -307,3 +362,15 @@ Get-Process exefile | Select-Object Id, MainWindowTitle
 python check.py samples\docked.json
 python check.py samples\in_space.json
 ```
+```
+
+---
+
+**Что изменилось от v5:**
+- Добавлен раздел `## ✅ Аналитика Бездны — Этап 1 (кратко)` со ссылкой на `ABYSS-STAGE-1.md`.
+- В `Phase 3` — таблица приоритетов под Kestrel, `parse_drones_window` помечен ❌.
+- В `Точку продолжения` — `ABYSS-STAGE-1.md` в git, порядок парсеров, `packs/abyss` после автопилота.
+- В `HFSM Бездны` — заменено на Kestrel-версию, указано отличие от `tehbot`.
+- В `Git`, `Файлы проекта`, `Референсы` — добавлен `ABYSS-STAGE-1.md` и модули `tehbot` (`obj_PrioritizedTargets`, `FightOrFlight`, `AutoModule`).
+
+**Размер:** ~18–20 КБ. Если в файле больше — что-то лишнее.
