@@ -1,6 +1,6 @@
 # 📄 ABYSS-STAGE-1.md — Бот Бездны, Этап 1: Kestrel
 
-Документ фиксирует решения по `packs/abyss` для **первой версии бота**: ракетный фрегат Kestrel, T0 Dark. **Стратегия выживания скорректирована** — в Бездне варп невозможен, «план Б» строится на контроле и своевременном выходе через кондуит.
+Документ фиксирует решения по `packs/abyss` для **первой версии бота**: ракетный фрегат Kestrel, T0 Dark. Логика боя и навигации — **порт проверенных паттернов** из `tehbot`, EVE University и обсуждений сообщества. Реализация — на нашем стеке (Sanderling + PyAutoGUI), потому что у нас нет прямого API игры.
 
 ---
 
@@ -8,7 +8,30 @@
 
 - **Персонаж:** новый альфа-клон, 1 млн SP по рефералке.
 - **Цель:** автоматическое прохождение Бездн по циклу `dock → undock → activate filament → combat → loot → conduit → dock`.
-- **Приоритет:** **простота и надёжность** первой версии. Не максимальный доход.
+- **Приоритет:** **простота и надёжность** первой версии.
+- **Принцип:** логика решений берётся из референсов, не изобретается. Реализация действий — своя (Sanderling, не ISXEVE).
+
+---
+
+## 🔀 Граница «логика / реализация»
+
+| | `tehbot` (ISXEVE, LavishScript) | Мы (Sanderling, Python) |
+|---|---|---|
+| **Данные** | Готовые структуры (TypeID, дистанции, HP) | Сырое UI-дерево → `parser.py` |
+| **Действия** | `EVE:ActivateModule`, `EVE:Undock`, `EVE:WarpTo` | Клик по координатам / клавиша (PyAutoGUI) |
+| **Надёжность** | Высокая (API игры) | Ниже (зависит от UI, координат, задержек) |
+
+**Что берём из `tehbot`:**
+- **Логику решений**: приоритизация целей, пороги (40/50%), перегрев при угрозе.
+- **Архитектуру**: MiniModes, StateQueue, `FightOrFlight`.
+- **Паттерны движения**: orbit 1 км, пульс AB, `Skybreaker` → overheat.
+
+**Что НЕ берём:**
+- Код действий (`EVE:*` команды, LavishScript).
+- Инъекцию в клиент.
+- Привязку к конкретному фиту (`tehbot` универсален).
+
+**Вывод:** мы не выдумываем логику — мы **портируем** проверенные решения на другой стек.
 
 ---
 
@@ -61,7 +84,7 @@
 
 ---
 
-## 🛡️ Стратегия выживания (КРИТИЧНО — исправлено)
+## 🛡️ Стратегия выживания (КРИТИЧНО)
 
 **В Бездне нельзя варпать.** Экземпляр изолирован, клоакинг недоступен. Единственные выходы:
 - Активировать **Transfer** / **Origin** кондуит.
@@ -69,26 +92,25 @@
 
 Поэтому «план Б» в виде «варп в safe spot» **не существует**. Стратегия строится на трёх принципах:
 
-### 1. Приоритизация угроз (Target Prioritization)
-Бот не стреляет в ближайшую цель. Приоритет:
-1. **EWAR** — дизрапторы, несущие угрозу дронам/ракетам.
-2. **«Run-enders»** — `Skybreaker Disparu Troop`, `Devoted Hunter` (спец-цели T0, проверяют фит).
-3. Остальные NPC.
-4. Кэш / Wreck (для лута) — последнее.
+### 1. Приоритизация угроз (Target Prioritization) — из `tehbot/obj_PrioritizedTargets`
+Порядок:
+1. **`Skybreaker Disparu Troop`** — «overheat everything so it dies as fast as possible».
+2. **`Devoted Hunter`** — «orbit him at 500m», «both reppers running».
+3. **`LANCE`** — фокус при появлении.
+4. Остальные NPC — **ближайший** («work down from closest to furthest»).
+5. Кэш / Wreck (для лута) — последнее.
 
-### 2. Контроль дистанции (Range Control / Kiting)
-Kestrel — ракетный фрегат, кайтинг — основной паттерн:
-- Держать дистанцию, где ракеты достигают цели, а урон врага минимален.
-- Против MWD-противников — орбита на 10+ км (проверено в сообществе).
-- **`EmergencyExit`**: если щит быстро падает или урон по цели незначителен — **подход и активация кондуита** (не бой до конца).
+### 2. Контроль дистанции (Range Control) — из EVE Uni + форумов
+- Базовая орбита — **1 км** (Maeden Anthar: «Setting orbit to 1k has worked for me… some rats move fast enough that the bit of extra distance meant missiles were not making it»).
+- `Devoted Hunter` — **500 м**.
+- Опция «кайтинг» — до **10 км**, не дальше (vorton arc = 10 км).
+- Против быстрых — **пульс AB** на 7–8 км, чтобы сократить разрыв.
 
-### 3. Выход через кондуит как «план Б»
-Если бой проигран:
-1. Немедленно переключиться на подход к кондуиту (Transfer/Origin).
-2. Подойти ≤2.5 км → Activate.
-3. Потерять прогресс комнаты, но сохранить корабль — лучше, чем потерять всё.
-
-В `tehbot` для подобной логики есть `FightOrFlight.iss` — переключение между агрессивным боем и отступлением к кондуиту.
+### 3. Перегрев и «Fight or Flight» — из `tehbot/FightOrFlight.iss` + EVE Uni
+- При `Skybreaker`/`Devoted Hunter` — **сразу перегрев** оружия/харднеров.
+- В «страшных» DPS-комнатах (Needles, Hunters) — перегрев **при щите ≤50%**.
+- Если щит продолжает падать и цель не умирает — **подход к кондуиту** (единственный реальный выход).
+- **Не бой до конца**, если бой проигран.
 
 ---
 
@@ -104,9 +126,10 @@ WarpToSafeSpot
 ActivatingFilament
   ↓
 InAbyssCombat
-  ├─ prioritize_targets() — выбрать EWAR / run-ender / NPC
-  ├─ maintain_range() — кайтинг на 10+ км
-  ├─ if shield < 30% or no progress → EmergencyExit
+  ├─ prioritize_targets() — Skybreaker > Devoted Hunter > LANCE > ближайший
+  ├─ maintain_range() — orbit 1 км / Devoted Hunter 500 м / кайтинг 10 км
+  ├─ manage_modules() — перегрев при угрозе, шилд-бустер/репперы
+  ├─ if shield < threshold and no progress → EmergencyExit (подход к кондуиту)
   ├─ reload_ammo() (если боезапас < X)
   └─ loot() (MTU 1 км LootAll / Wreck 2 км)
   ↓
@@ -128,43 +151,50 @@ Docked (цикл замыкается, если есть ещё филамент
 ### Приоритет парсеров (Phase 3) — только для Kestrel
 
 1. **`parse_targets`** — цели в баре (тип, `isActiveTarget`) — **критично для приоритизации**.
-2. **`parse_overview_windows`** — цели, типы (`Skybreaker Disparu Troop`, `Devoted Hunter`), дистанции — **критично для range control**.
-3. **`parse_context_menus`** — Warp-to-0, Orbit, Approach, Loot.
+2. **`parse_overview_windows`** — цели, типы (`Skybreaker`, `Devoted Hunter`, `LANCE`), дистанции — **критично для range control**.
+3. **`parse_context_menus`** — Orbit (1 км / 500 м / 10 км), Approach, Loot All.
 4. **`parse_inventory_windows`** — филаменты, аммо, карго.
 5. **`parse_module_button_tooltip`** — `optimalRange` (проверка дистанции).
-6. ~~`parse_drones_window`~~ — **НЕ нужен**.
+6. ~~`parse_drones_window`~~ — **НЕ нужен** на этом этапе.
 
-### Действия (`core/action.py`)
+### Действия (`core/action.py`) — реализация на PyAutoGUI
 
-- `ClickAt(region)` — клик по UI.
-- `ClickInContextMenu(text)` — Warp / Orbit / Approach / Loot All.
-- `KeyPress(vk)` — F1–F2 (launchers), Ctrl+клик (lock target).
+- `ClickAt(region)` — клик по UI (замена `EVE:*` команд).
+- `ClickInContextMenu(text)` — Orbit / Approach / Loot All.
+- `KeyPress(vk)` — F1–F2 (launchers), Ctrl+клик (lock target), Shift+клик (overheat).
 - `NoOp(reason)` — с логом.
+
+**Важно:** каждое действие — это клик/клавиша. Никакого прямого API. Задержки 50–150 мс между кликами (антидетект + время на отрисовку UI).
 
 ### Состояния HFSM (Kestrel)
 
-`Docked`, `Undocking`, `WarpToSafeSpot`, `ActivatingFilament`, `InAbyssCombat`, `PrioritizeTargets`, `MaintainRange`, `EmergencyExit`, `ReloadingAmmo`, `Looting`, `ActivatingConduit`, `WarpToStation`, `Docking`, `Critical`.
+`Docked`, `Undocking`, `WarpToSafeSpot`, `ActivatingFilament`, `InAbyssCombat`, `PrioritizeTargets`, `MaintainRange`, `ManageModules`, `EmergencyExit`, `ReloadingAmmo`, `Looting`, `ActivatingConduit`, `WarpToStation`, `Docking`, `Critical`.
 
 ---
 
-## ⚠️ Рекомендации от разработчиков (адаптировано)
+## ⚠️ Рекомендации (адаптировано из референсов)
 
 1. **Безопасность = контроль, не побег.** В Бездне нельзя варпать — выживание через приоритизацию, кайтинг и своевременный выход через кондуит.
 2. **AB предпочтительнее MWD** — лучший контроль дистанции.
 3. **«Человеческое» поведение** — случайные задержки 50–150 мс.
-4. **Знать «run-enders»** — `Skybreaker Disparu Troop`, `Devoted Hunter`. Против них — особая тактика или выход.
+4. **Знать «run-enders»** — `Skybreaker`, `Devoted Hunter`. Против них — перегрев + фокус или выход.
 5. **T0 → T1** — не прыгать выше, пока T0 не стабилен 10+ забегов.
 
 ---
 
-## 📚 Референсы
+## 📚 Референсы (что откуда взято)
 
 | Источник | Что дал |
 |---|---|
-| `tehbot/behavior/Abyssal.iss` | HFSM + StateQueue, пороги 40%, `TouchTheConduit`, `FightOrFlight.iss` |
+| `tehbot/behavior/Abyssal.iss` | HFSM + StateQueue, пороги 40%, `TouchTheConduit`, логика reload/loot |
+| `tehbot/obj_PrioritizedTargets.iss` | логика приоритизации целей (адаптирована под Kestrel) |
+| `tehbot/FightOrFlight.iss` | принципы «бой или отступление» (переосмыслено для Бездны) |
+| `tehbot/AutoModule.iss` | автоматическое управление харднерами/репперами |
 | `viir-bots` (Elm) | эталон парсера (targets, context_menus, inventory) |
-| EVE University wiki | фит Kestrel для T0, SP, цели-«run-enders» |
-| Macro Laboratory форум | Kestrel + T2 launchers, доходность, кайтинг на 10 км |
+| EVE University wiki | фит Kestrel для T0, SP, цели-«run-enders», orbit 1 км, перегрев при 50% щита |
+| Macro Laboratory форум | Kestrel + T2 launchers, доходность, кайтинг 10 км |
+
+**Важно:** из `tehbot` берём **логику решений**, не код. Реализация — на Sanderling + PyAutoGUI.
 
 ---
 
@@ -174,6 +204,8 @@ Docked (цикл замыкается, если есть ещё филамент
 - **Tier:** T0 Tranquil, филамент **Dark**.
 - **Доход:** ~12–25M ISK/ч.
 - **Стратегия выживания:** приоритизация → кайтинг → выход через кондуит при угрозе (не варп).
+- **Логика:** портируется из `tehbot` (obj_PrioritizedTargets, FightOrFlight, AutoModule) + EVE Uni + форумы.
+- **Реализация:** Sanderling + PyAutoGUI (клики/клавиши, не API).
 - **Приоритет парсеров:** targets + overview → context_menus → inventory → tooltips.
 - **Что вне бота:** покупка, фит, логистика.
 - **Следующий этап** (после стабильного T0): Tristan для отладки `DroneControl`.
