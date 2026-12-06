@@ -10,6 +10,7 @@
 - `README.md` (этот файл) — как запустить.
 - `PROJECT_STATE.md` — состояние кода, прогресс, точка продолжения.
 - `ABYSS-STAGE-1.md` — аналитика Бездны Этап 1 (Kestrel, T0 Dark, ракетный путь).
+- `REFACTOR-PLAN.md` — план разбиения `parser.py` на `core/parser/` (перед Phase 3).
 
 ---
 
@@ -34,18 +35,15 @@ D:\develop\eve\
 ├── Sanderling-main\           # исходники Sanderling
 ├── openspec\                  # планирование (OpenSpec)
 │
-├── read_eve.py                # старый полный дамп (≈ capture.py)
-├── fast_tick.py               # старый замер скорости тика
-├── ui_tree.json               # лёгкий дамп (depth 0)
-├── ui_tree_full.json          # полный дамп (598 КБ, ≈ docked)
 ├── README.md                  # этот файл
 ├── PROJECT_STATE.md           # состояние кода
-└── ABYSS-STAGE-1.md           # аналитика Бездны Этап 1 (Kestrel)
+├── ABYSS-STAGE-1.md           # аналитика Бездны Этап 1 (Kestrel)
+└── REFACTOR-PLAN.md           # план разбиения parser.py
 ```
 
-**В git:** `core/`, `tools/`, `check.py`, `README.md`, `PROJECT_STATE.md`, `ABYSS-STAGE-1.md`, `.gitignore`, `openspec/`, `alternate-ui-static/alternate-ui.html`, `read_eve.py`, `fast_tick.py`.
+**В git:** `core/`, `tools/`, `check.py`, `README.md`, `PROJECT_STATE.md`, `ABYSS-STAGE-1.md`, `REFACTOR-PLAN.md`, `.gitignore`, `openspec/`, `alternate-ui-static/alternate-ui.html`.
 
-**Вне git:** `lib/`, `Sanderling-main/`, `samples/*.json`, `ui_tree*.json`, `__pycache__`, `.venv`, `.vscode`, `*.log`.
+**Вне git:** `lib/`, `Sanderling-main/`, `samples/*.json`, `__pycache__/`, `.venv/`, `.vscode/`, `*.log`.
 
 ---
 
@@ -149,7 +147,7 @@ dsh --version         # 0.2.3-alpha.2
 cd D:\develop\eve\alternate-ui-static
 python -m http.server 8000
 ```
-Firefox: `http://localhost:8000/alternate-ui.html` → **From file** → `ui_tree_full.json`.
+Firefox: `http://localhost:8000/alternate-ui.html` → **From file** → `samples\docked.json` (или любой сэмпл из `samples\`).
 
 Живой режим (`From live game client process`) недоступен: PineVM (`pine.exe`) не работает (компиляция Elm падает по памяти). Удалён.
 
@@ -271,15 +269,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 ### Точка продолжения
 
-1. `git add core\ tools\ check.py README.md PROJECT_STATE.md ABYSS-STAGE-1.md` → commit → push (убедиться, что `samples/*.json` в `.gitignore`).
+1. `git add core\ tools\ check.py README.md PROJECT_STATE.md ABYSS-STAGE-1.md REFACTOR-PLAN.md` → commit → push (убедиться, что `samples/*.json` в `.gitignore`).
 2. **Phase 3** парсера (порядок — под Kestrel T0, см. `ABYSS-STAGE-1.md`):
    - Снять 3 сэмпла: `with_targets`, `with_context_menu`, `with_inventory`.
    - Прогнать `debug.py` → зафиксировать реальные имена типов.
    - Написать `parse_targets` → `parse_overview_windows` (расширить) → `parse_context_menus` → `parse_inventory_windows` → `parse_module_button_tooltip`.
-3. `core/action.py`, `core/source.py`, `core/pack.py`, `core/runtime.py`.
-4. Первый пакет — `packs/autopilot` (undock → warp → dock) — разминка.
-5. `packs/abyss` по `ABYSS-STAGE-1.md` (Kestrel T0 Dark).
-6. `tests/contract/test_gamestate_invariants.py`.
+3. **(Опционально)** Разбить `parser.py` → `core/parser/` по `REFACTOR-PLAN.md`.
+4. `core/action.py`, `core/source.py`, `core/pack.py`, `core/runtime.py`.
+5. Первый пакет — `packs/autopilot` (undock → warp → dock) — разминка.
+6. `packs/abyss` по `ABYSS-STAGE-1.md` (Kestrel T0 Dark).
+7. `tests/contract/test_gamestate_invariants.py`.
 
 ### Референсы (`D:\develop\`, вне git)
 
@@ -290,4 +289,3 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 | `a-bot` | Архитектура на Sanderling |
 | `sanderling-upstream` | Свежие offsets, исходники ядра |
 | `eve-cv-bot` | Альтернатива через CV (резерв) |
-```

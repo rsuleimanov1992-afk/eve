@@ -1,4 +1,4 @@
-# 📌 Состояние проекта (v8)
+# 📌 Состояние проекта (v9)
 
 ## 🎯 Цель
 Универсальная обвязка для ботов EVE Online. Сменные пакеты поведения поверх общего ядра. **Порядок: сначала автопилот, потом Бездна.** Стек: Sanderling (память) + DeepSeek (LLM) + OpenSpec (спеки).
@@ -6,6 +6,7 @@
 **Документы:**
 - `PROJECT_STATE.md` (этот файл) — состояние кода, прогресс, точка продолжения.
 - `ABYSS-STAGE-1.md` — аналитика Бездны Этап 1 (Kestrel, T0 Dark, ракетный путь).
+- `REFACTOR-PLAN.md` — план разбиения `parser.py` на `core/parser/` (перед Phase 3).
 - `README.md` — как запустить.
 
 ---
@@ -100,15 +101,15 @@ import read_memory_64_bit as r
   ```powershell
   cd D:\develop\eve\alternate-ui-static
   python -m http.server 8000
-  # Firefox: http://localhost:8000/alternate-ui.html → From file → ui_tree_full.json
+  # Firefox: http://localhost:8000/alternate-ui.html → From file → samples\docked.json
   ```
 
 ---
 
 ## ✅ Git
 - **GitHub:** https://github.com/rsuleimanov1992-afk/eve, `main`, синхронизировано с `origin/main`.
-- **В git:** `core/`, `tools/`, `check.py`, `README.md`, `PROJECT_STATE.md`, `ABYSS-STAGE-1.md`, `.gitignore`, `openspec/`, `alternate-ui-static/alternate-ui.html`, `read_eve.py`, `fast_tick.py`.
-- **Вне git:** `lib/`, `Sanderling-main/`, `samples/*.json`, `ui_tree*.json`, `deepseek`, `__pycache__`, `.venv`, `.vscode`, `*.log`.
+- **В git:** `core/`, `tools/`, `check.py`, `README.md`, `PROJECT_STATE.md`, `ABYSS-STAGE-1.md`, `REFACTOR-PLAN.md`, `.gitignore`, `openspec/`, `alternate-ui-static/alternate-ui.html`.
+- **Вне git:** `lib/`, `Sanderling-main/`, `samples/*.json`, `__pycache__/`, `.venv/`, `.vscode/`, `*.log`.
 
 ---
 
@@ -166,10 +167,7 @@ D:\develop\eve\
 ├── README.md            как запустить
 ├── PROJECT_STATE.md     (этот файл)
 ├── ABYSS-STAGE-1.md     аналитика Бездны Этап 1 (Kestrel)
-├── ui_tree_full.json    (старый, ≈ docked)
-├── ui_tree.json         (лёгкий, depth 0)
-├── read_eve.py          (старый, полный дамп)
-├── fast_tick.py         (старый, замер)
+├── REFACTOR-PLAN.md     план разбиения parser.py
 ├── alternate-ui-static\alternate-ui.html
 ├── openspec\
 ├── lib\                 (DLL)
@@ -184,7 +182,7 @@ D:\develop\eve\
 | `tools/capture.py`, `tools/debug.py` | ✅ работают live |
 | `check.py` | ✅ работает |
 | `samples/docked.json`, `samples/in_space.json` | ✅ сняты |
-| `README.md`, `PROJECT_STATE.md`, `ABYSS-STAGE-1.md` | ✅ готовы |
+| `README.md`, `PROJECT_STATE.md`, `ABYSS-STAGE-1.md`, `REFACTOR-PLAN.md` | ✅ готовы |
 | `samples/with_targets.json` и др. | ⏳ нужно снять |
 
 ---
@@ -320,83 +318,12 @@ Get-Process exefile | Select-Object Id, MainWindowTitle   # PID
 
 ---
 
-## 🔮 Запланированный рефакторинг: разбиение parser.py
-
-**Статус:** НЕ делать сейчас. Сделать **перед Phase 3** (когда начнём добавлять `parse_targets`). 800 строк работают, рефакторинг — механическая операция на ~1.5 часа.
-
-**Проблема:** `core/parser.py` — ~800 строк (Phase 1+2). После Phase 3 → ~1500, тяжело поддерживать.
-
-**Целевая структура — по частоте изменений:**
-
-```
-core/
-├── state.py                       # 🟢 контракт (никогда)
-└── parser/
-    ├── __init__.py                # публичный API (реэкспорт)
-    │
-    ├── foundation/                # 🟢 ФУНДАМЕНТ — почти не трогаем
-    │   ├── __init__.py
-    │   ├── primitives.py          # _to_int, _to_float, _to_bool, _decode_color
-    │   ├── text.py                # get_display_text, get_all_contained_*, get_name/hint/texture
-    │   ├── tree.py                # DisplayRegion, traversal, occlusion, subtract
-    │   └── numbers.py             # parse_number, distance
-    │
-    ├── ship_ui.py                 # 🟡 полу-стабильный
-    ├── info_panel.py              # 🟡
-    ├── overview.py                # 🟡
-    ├── station.py                 # 🟡 (station + selected_item)
-    ├── neocom.py                  # 🟡 (neocom + layer_abovemain)
-    │
-    ├── targets.py                 # 🔴 Phase 3
-    ├── context_menus.py           # 🔴 Phase 3
-    ├── inventory.py               # 🔴 Phase 3
-    ├── module_tooltip.py          # 🔴 Phase 3
-    ├── heat_tooltip.py            # 🔴 Phase 3
-    │
-    └── top_level.py               # 🔴 растёт с каждым парсером
-```
-
-**Правило импортов (без циклов):**
-
-```
-foundation/*  →  доменные файлы  →  top_level.py  →  __init__.py
-```
-
-- `foundation/*` **не** импортирует из доменных.
-- Доменные **не** импортируют друг из друга (кроме `overview` → `numbers`).
-- `top_level.py` — единственный, кто собирает всё.
-- `__init__.py` — реэкспорт публичного API. `check.py`, `tools/debug.py` **не меняются**.
-
-**Что даёт:**
-- `foundation/` — «библиотека», меняется только при багах.
-- CCP rename (`ShipUI` → `ShipUI_v2`) → 1 строка в 1 файле.
-- Phase 3 пишется в новых файлах, не задевая foundation.
-- Циклические импорты — невозможны.
-
-**Порядок (безопасный, с проверкой после каждого шага):**
-
-1. Создать `core/parser/foundation/` (primitives, text, tree, numbers). Проверка: `python -c "from core.parser.foundation.primitives import _to_int; print('OK')"`.
-2. Доменные файлы (`ship_ui.py`, `info_panel.py`, `overview.py`, `station.py`, `neocom.py`). Импорт-проверка после каждого.
-3. `top_level.py` — `parse_user_interface_from_ui_tree`.
-4. `__init__.py` — реэкспорт с `__all__`.
-5. `python check.py samples\docked.json` + `samples\in_space.json` — **1-в-1 с до-рефакторинга**.
-6. Удалить `core/parser.py`.
-7. `python check.py` — снова зелёный.
-8. `git add core\parser\` + `git rm core\parser.py` + commit: `refactor: split parser into foundation/ + domain parsers (no logic changes)`.
-
-**Критерий правильности:**
-- `check.py` зелёный на обоих сэмплах — цифры идентичны.
-- Внешний код (`check.py`, `tools/debug.py`) не меняется.
-- `foundation/*` не импортирует из доменных.
-
----
-
 ## ⏳ Точка продолжения
 
-1. `git add core\ tools\ check.py README.md PROJECT_STATE.md ABYSS-STAGE-1.md` → commit → push.
+1. `git add core\ tools\ check.py README.md PROJECT_STATE.md ABYSS-STAGE-1.md REFACTOR-PLAN.md` → commit → push.
 2. Снять 3 сэмпла: `with_targets`, `with_context_menu`, `with_inventory`.
 3. Прогнать `debug.py` → зафиксировать имена типов.
-4. **(Опционально, но рекомендуется)** Разбить `parser.py` → `core/parser/` (см. «Запланированный рефакторинг»).
+4. **(Опционально, но рекомендуется)** Разбить `parser.py` → `core/parser/` по `REFACTOR-PLAN.md`.
 5. Написать Phase 3: `parse_targets` → `parse_overview_windows` → `parse_context_menus` → `parse_inventory_windows` → `parse_module_button_tooltip`.
 6. **`core/action.py`, `core/actuator.py`, `core/source.py`, `core/pack.py`, `core/runtime.py`.**
 7. **Первый пакет — `packs/autopilot` (undock → warp → dock).** Разминка.
