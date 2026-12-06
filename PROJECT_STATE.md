@@ -374,3 +374,61 @@ python check.py samples\in_space.json
 - В `Git`, `Файлы проекта`, `Референсы` — добавлен `ABYSS-STAGE-1.md` и модули `tehbot` (`obj_PrioritizedTargets`, `FightOrFlight`, `AutoModule`).
 
 **Размер:** ~18–20 КБ. Если в файле больше — что-то лишнее.
+
+
+
+
+================
+
+
+### Следующий шаг (1 час)
+
+**2. Снять 3 сэмпла для Phase 3**
+
+```powershell
+$env:PYTHONNET_RUNTIME = "coreclr"
+Get-Process exefile | Select-Object Id, MainWindowTitle
+```
+
+| Сэмпл | Действие в EVE |
+|---|---|
+| `with_targets.json` | Залочить 3–4 цели |
+| `with_context_menu.json` | Правый клик, мышь не двигать |
+| `with_inventory.json` | Открыть Inventory → карго |
+
+```powershell
+python tools\capture.py <PID> samples\with_targets.json
+python tools\capture.py <PID> samples\with_context_menu.json
+python tools\capture.py <PID> samples\with_inventory.json
+```
+
+**3. Прогнать `debug.py`** на каждом, прислать вывод. Зафиксируем реальные имена типов.
+
+---
+
+### После сэмплов (2–3 дня)
+
+**4. Phase 3 парсера** в порядке:
+1. `parse_targets` — приоритизация целей
+2. `parse_overview_windows` (расширить) — типы `Skybreaker`/`Devoted Hunter`, дистанции
+3. `parse_context_menus` — Orbit/Approach/Loot All
+4. `parse_inventory_windows` — филаменты, аммо, карго
+5. `parse_module_button_tooltip` — `optimalRange`
+
+Каждый — по шаблону Phase 1+2: функция → сэмпл → `check.py` → сверка.
+
+---
+
+### Потом (1–2 недели)
+
+**5. Действия** — `core/action.py`, `core/actuator.py`, `core/source.py`, `core/runtime.py`, `core/pack.py`.
+
+**6. Первый пакет** — `packs/autopilot` (undock → warp → dock). Разминка перед `abyss`.
+
+**7. `packs/abyss`** — Kestrel T0 Dark по `ABYSS-STAGE-1.md`.
+
+---
+
+## Критерий перехода к Phase 3
+
+3 сэмпла сняты, `debug.py` показал `TargetInBar` / `ContextMenu` / `InventoryPrimary`. Тогда начинаю писать `parse_targets` сразу с правильными именами — без угадывания.
