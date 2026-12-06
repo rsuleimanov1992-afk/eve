@@ -1,5 +1,4 @@
 # Sanderling build output
-lib/
 Sanderling-main/**/bin/
 Sanderling-main/**/obj/
 
