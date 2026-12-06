@@ -1,4 +1,4 @@
-# README.md (обновлённый, целиком)
+# README.md
 
 ```markdown
 # EVE Online Bot
@@ -213,7 +213,7 @@ import read_memory_64_bit as r
 - `module_buttons: 3` — зависит от корабля; проверить на боевом с 8+ модулями.
 - `entries_headers` в Overview на Sisi могут отличаться от Elm-эталона — проверить `cells_texts` на боевых целях.
 - RU-клиент не поддерживается: тексты кнопок и system-name приходят с `<localized>`-обёрткой.
-- `parsе_targets`, `drones`, `inventory`, `context_menus` — не реализованы.
+- `parse_targets`, `drones`, `inventory`, `context_menus` — не реализованы.
 
 ---
 
@@ -251,9 +251,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 ### Точка продолжения
 
-1. `git add core\ tools\ check.py` → commit → push (убедиться, что `samples/*.json` в `.gitignore`).
-2. **Phase 3** парсера (targets → drones → inventory → context_menus → tooltips).
-3. `core/action.py`, `core/source.py`, `core/pack.py`.
+1. `git add core\ tools\ check.py README.md` → commit → push (убедиться, что `samples/*.json` в `.gitignore`).
+2. **Phase 3** парсера:
+   - Снять 3 сэмпла: `with_targets`, `with_context_menu`, `with_inventory`.
+   - Прогнать `debug.py` → зафиксировать реальные имена типов.
+   - Написать `parse_targets` → `parse_context_menus` → `parse_inventory_windows` → `parse_drones_window` → tooltips.
+3. `core/action.py`, `core/source.py`, `core/pack.py`, `core/runtime.py`.
 4. Первый пакет — `packs/autopilot` (undock → warp → dock).
 5. `packs/abyss` по `tehbot/behavior/Abyssal.iss`.
 6. `tests/contract/test_gamestate_invariants.py`.
