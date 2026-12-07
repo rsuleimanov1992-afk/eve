@@ -1,4 +1,4 @@
-# 📌 Состояние проекта (v11)
+# 📌 Состояние проекта (v12)
 
 ## 🎯 Цель
 Универсальная обвязка для ботов EVE Online. Сменные пакеты поведения поверх общего ядра. **Порядок: сначала автопилот, потом Бездна.** Стек: Sanderling (память) + DeepSeek (LLM) + OpenSpec (спеки).
@@ -48,7 +48,7 @@ core/action + actuator + source + runtime → после v1
 ## ✅ Инструменты
 - **DSH:** `@deepseek-ai/dsh@0.2.3-alpha.4` (alpha), `dsh web` → `http://127.0.0.1:3080/`.
   - Ошибки `[deepseek-account] response rejected` — косметические.
-  - Откат: `npm install -g @deepseek-ai/dsh@latest` + `dsh plugin --profile web update`.
+  - Откат: `npm install -g @deepseek-ai/dsh@0.2.2-rc.5` + `dsh plugin --profile web update`.
   - **DSH умеет ходить в интернет** (web_search/web_fetch, плагины dsh-browser и др.).
 - **OpenSpec:** 2.3.0, 7 навыков в `~/.agents/skills`, команды `/openspec-*` работают.
 - **API-ключ DeepSeek не куплен** — `platform.deepseek.com`, Model ID `deepseek-flash`, вводить в DSH → Settings → Models → DeepSeek.
@@ -378,7 +378,7 @@ cd D:\develop\eve
 $env:PYTHONNET_RUNTIME = "coreclr"
 dsh web
 openspec --version    # 2.3.0
-dsh --version         # 0.2.3-alpha.2
+dsh --version         # 0.2.3-alpha.4
 Get-Process exefile | Select-Object Id, MainWindowTitle
 python check.py samples\with_route.json
 python tools\spike_autopilot.py         # v0 (медленный, но работает)

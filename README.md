@@ -111,7 +111,7 @@ cd D:\develop\eve
 $env:PYTHONNET_RUNTIME = "coreclr"
 dsh web
 openspec --version    # 2.3.0
-dsh --version         # 0.2.3-alpha.2
+dsh --version         # 0.2.3-alpha.4
 ```
 
 ### Снять сэмпл и проверить парсер
@@ -375,3 +375,4 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 | `a-bot` | Архитектура на Sanderling |
 | `sanderling-upstream` | Свежие offsets, исходники ядра |
 | `eve-cv-bot` | Альтернатива через CV (резерв) |
+```
