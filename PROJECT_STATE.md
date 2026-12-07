@@ -46,7 +46,7 @@ core/action + actuator + source + runtime → после v1
 ---
 
 ## ✅ Инструменты
-- **DSH:** `@deepseek-ai/dsh@0.2.3-alpha.2` (alpha), `dsh web` → `http://127.0.0.1:3080/`.
+- **DSH:** `@deepseek-ai/dsh@0.2.3-alpha.4` (alpha), `dsh web` → `http://127.0.0.1:3080/`.
   - Ошибки `[deepseek-account] response rejected` — косметические.
   - Откат: `npm install -g @deepseek-ai/dsh@latest` + `dsh plugin --profile web update`.
   - **DSH умеет ходить в интернет** (web_search/web_fetch, плагины dsh-browser и др.).

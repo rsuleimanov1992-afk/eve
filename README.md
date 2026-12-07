@@ -86,7 +86,7 @@ DLL Sanderling → core/source.py → core/parser.py → core/state.py (GameStat
 - **Python 3.15.2** + `pythonnet` 3.2.1 + `pydirectinput` 1.0.4
 - **Node.js 26.13.1**, npm 11.20, pnpm 12.23
 - **Git 2.56**, VS Code 1.148 (Visual Studio удалена)
-- **DSH CLI** `@deepseek-ai/dsh@0.2.3-alpha.2` (`dsh web` → http://127.0.0.1:3080/)
+- **DSH CLI** `@deepseek-ai/dsh@0.2.3-alpha.4` (`dsh web` → http://127.0.0.1:3080/)
 - **OpenSpec CLI** 2.3.0
 - **Клиент EVE:** EN (на RU `<localized>` ломает тексты кнопок и систему)
 
