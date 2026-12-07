@@ -1,6 +1,6 @@
 # 📄 ABYSS-STAGE-1.md — Бот Бездны, Этап 1: Kestrel (ракетный путь)
 
-Документ фиксирует решения по `packs/abyss` для **первой версии бота**: ракетный фрегат Kestrel, T0 Dark. **Курс — только ракетные корабли** (без дронов). Логика боя и навигации — порт проверенных паттернов из `tehbot`, EVE University и обсуждений сообщества. Реализация — на Sanderling + PyAutoGUI.
+Документ фиксирует решения по `packs/abyss` для **первой версии бота**: ракетный фрегат Kestrel, T0 Dark. **Курс — только ракетные корабли** (без дронов). Логика боя и навигации — порт проверенных паттернов из `tehbot`, EVE University и обсуждений сообщества. Реализация — на Sanderling + `pydirectinput` (PyAutoGUI как fallback).
 
 **Порядок:** Бездна идёт **после** MVP автопилота. Сначала проверяем слой действий (клики, задержки, stuck) на простой логике, потом запускаем Бездну.
 
@@ -30,7 +30,7 @@
 | | `tehbot` (ISXEVE, LavishScript) | Мы (Sanderling, Python) |
 |---|---|---|
 | **Данные** | Готовые структуры (TypeID, дистанции, HP) | Сырое UI-дерево → `parser.py` |
-| **Действия** | `EVE:ActivateModule`, `EVE:Undock`, `EVE:WarpTo` | Клик по координатам / клавиша (PyAutoGUI) |
+| **Действия** | `EVE:ActivateModule`, `EVE:Undock`, `EVE:WarpTo` | Клик по координатам / клавиша (`pydirectinput`) |
 | **Надёжность** | Высокая (API игры) | Ниже (зависит от UI, координат, задержек) |
 
 **Что берём из `tehbot`:**
@@ -168,7 +168,7 @@ Docked (цикл замыкается, если есть ещё филамент
 
 1. **`parse_targets`** — цели в баре (тип, `isActiveTarget`) — **критично для приоритизации**.
 2. **`parse_overview_windows`** — цели, типы (`Skybreaker`, `Devoted Hunter`, `LANCE`), дистанции — **критично для range control**.
-3. **`parse_context_menus`** — Orbit (1 км / 500 м / 10 км), Approach, Loot All.
+3. **`parse_context_menus`** — ✅ **сделано** (подтверждено live: gate → `Jump Through Stargate`, station → `Dock`; для Бездны — `Orbit (1 000 m)`, `Approach`, `Loot All`).
 4. **`parse_inventory_windows`** — филаменты, аммо, карго.
 5. **`parse_module_button_tooltip`** — `optimalRange` (проверка дистанции).
 
@@ -176,7 +176,7 @@ Docked (цикл замыкается, если есть ещё филамент
 - ~~`parse_drones_window`~~ — дроны вне курса.
 - ~~`parse_squadrons_ui`~~ — carriers/fighters вне курса.
 
-### Действия (`core/action.py`) — реализация на PyAutoGUI
+### Действия (`core/action.py`) — реализация на `pydirectinput`
 
 - `ClickAt(region)` — клик по UI (замена `EVE:*` команд).
 - `ClickInContextMenu(text)` — Orbit / Approach / Loot All.
@@ -184,6 +184,12 @@ Docked (цикл замыкается, если есть ещё филамент
 - `NoOp(reason)` — с логом.
 
 **Важно:** каждое действие — клик/клавиша. Никакого прямого API. Задержки 50–150 мс между кликами.
+
+**Почему `pydirectinput`, а не PyAutoGUI:**
+- Использует **Scan Codes** (как реальная клавиатура) и современную `SendInput()`.
+- Создан специально для DirectX-игр (EVE — DirectX).
+- PyAutoGUI использует устаревшие `mouse_event` / `keybd_event` — в DirectX-играх клики часто «не доходят».
+- PyAutoGUI остаётся как **fallback**: если `pydirectinput` не доставит клик в каком-то окне — переключиться.
 
 ### Состояния HFSM (Kestrel)
 
@@ -240,7 +246,7 @@ Docked (цикл замыкается, если есть ещё филамент
 | EVE University wiki | Фит Kestrel, SP, «run-enders», orbit 1 км, перегрев при 50% щита, спавны T0 |
 | Macro Laboratory форум | Kestrel + T2 launchers, доходность, кайтинг 10 км, прогрессия Caracal → Cerberus |
 
-**Важно:** из `tehbot` берём **логику решений**, не код. Реализация — на Sanderling + PyAutoGUI.
+**Важно:** из `tehbot` берём **логику решений**, не код. Реализация — на Sanderling + `pydirectinput` (PyAutoGUI как fallback).
 
 ---
 
@@ -253,7 +259,6 @@ Docked (цикл замыкается, если есть ещё филамент
 - **Порядок:** после MVP автопилота (проверка кликов/задержек/stuck).
 - **Стратегия выживания:** приоритизация → кайтинг → выход через кондуит при угрозе (не варп).
 - **Логика:** портируется из `tehbot` + EVE Uni + форумы.
-- **Реализация:** Sanderling + PyAutoGUI.
+- **Реализация:** Sanderling + `pydirectinput` (PyAutoGUI как fallback).
 - **Что вне бота:** покупка, фит, логистика.
 - **Следующий этап** (после стабильного T0): Corax/Hookbill на T1, затем Caracal.
-```
