@@ -10,7 +10,7 @@ import math
 from typing import Any, Dict, List, Optional, Tuple, Union
 
 from .state import (
-    ColorComponents, DisplayRegion, Hitpoints,
+    ColorComponents, ContextMenu, ContextMenuEntry, DisplayRegion, Hitpoints,
     InfoPanelAgentMissions, InfoPanelAgentMissionsEntry,
     InfoPanelContainer, InfoPanelIcons,
     InfoPanelLocationInfo, InfoPanelLocationInfoExpandedContent,
@@ -975,12 +975,47 @@ def parse_layer_abovemain_from_ui_tree_root(root: UITreeNodeWithDisplayRegion) -
 
 
 # ============================================================
+# 12.5 Context menus (l_menu → ContextMenu → MenuEntryView)
+# ============================================================
+
+def parse_context_menus_from_ui_tree_root(root: UITreeNodeWithDisplayRegion) -> List[ContextMenu]:
+    """LayerCore name='l_menu' → ContextMenu name='menuview' → MenuEntryView (text из TextBody)."""
+    layer_menu = next(
+        (n for n in list_children_with_display_region(root)
+         if get_name_from_dict_entries(n.ui_node) == "l_menu"),
+        None,
+    )
+    if layer_menu is None:
+        return []
+
+    menus: List[ContextMenu] = []
+    for menu_node in list_children_with_display_region(layer_menu):
+        if menu_node.ui_node.python_object_type_name != "ContextMenu":
+            continue
+        entries: List[ContextMenuEntry] = []
+        for entry_node in list_descendants_with_display_region(menu_node):
+            if entry_node.ui_node.python_object_type_name != "MenuEntryView":
+                continue
+            text = next(
+                (t for t in (get_display_text(d.ui_node)
+                             for d in [entry_node] + list_descendants_with_display_region(entry_node))
+                 if t),
+                "",
+            )
+            entries.append(ContextMenuEntry(ui_node=entry_node, text=text))
+        entries.sort(key=lambda e: e.ui_node.total_display_region.y)
+        menus.append(ContextMenu(ui_node=menu_node, entries=entries))
+    return menus
+
+
+# ============================================================
 # 14. Top-level
 # ============================================================
 
 def parse_user_interface_from_ui_tree(ui_tree: UITreeNodeWithDisplayRegion) -> ParsedUserInterface:
     return ParsedUserInterface(
         ui_tree=ui_tree,
+        context_menus=parse_context_menus_from_ui_tree_root(ui_tree),
         ship_ui=parse_ship_ui_from_ui_tree_root(ui_tree),
         info_panel_container=parse_info_panel_container_from_ui_root(ui_tree),
         overview_windows=parse_overview_windows_from_ui_tree_root(ui_tree),

@@ -1,4 +1,4 @@
-# 📌 Состояние проекта (v9)
+# 📌 Состояние проекта (v10)
 
 ## 🎯 Цель
 Универсальная обвязка для ботов EVE Online. Сменные пакеты поведения поверх общего ядра. **Порядок: сначала автопилот, потом Бездна.** Стек: Sanderling (память) + DeepSeek (LLM) + OpenSpec (спеки).
@@ -6,7 +6,7 @@
 **Документы:**
 - `PROJECT_STATE.md` (этот файл) — состояние кода, прогресс, точка продолжения.
 - `ABYSS-STAGE-1.md` — аналитика Бездны Этап 1 (Kestrel, T0 Dark, ракетный путь).
-- `REFACTOR-PLAN.md` — план разбиения `parser.py` на `core/parser/` (перед Phase 3).
+- `REFACTOR-PLAN.md` — план разбиения `parser.py` на `core/parser/`.
 - `README.md` — как запустить.
 
 ---
@@ -23,7 +23,9 @@
 ## 🗺️ Порядок работ (зафиксировано)
 
 ```
-Phase 3 парсер → core/action + actuator + source + runtime
+Phase 1+2 (парсер базовый) → ✅ готово, проверено live
+Phase 3 (targets, inventory, tooltips) → context_menus ✅ готов; остальное — по мере
+core/action + actuator + source + runtime → следующий шаг
     → packs/autopilot (undock → warp → dock)   ← РАЗМИНКА
     → packs/abyss (Kestrel T0 Dark)            ← ОСНОВНАЯ ЦЕЛЬ
 ```
@@ -32,8 +34,6 @@ Phase 3 парсер → core/action + actuator + source + runtime
 1. Отладка слоя действий (клики, задержки, stuck) в **дешёвых условиях** — без 20-мин таймера и потери корабля.
 2. Проверка `SanderlingSource` и `Runtime` на простой логике.
 3. `packs/abyss` потом строится на проверенном фундаменте.
-
-**Бездна — после автопилота.** На тестовом аккаунте можно пробовать раньше, но по плану — после MVP автопилота.
 
 ---
 
@@ -92,6 +92,8 @@ import read_memory_64_bit as r
 - **Скорость:** init ~20 с, полный дамп ~20–26 с, тик depth 1–3 → 11–13 мс, 12–37 КБ.
 
 **Структура `UIRoot` (EN, Sisi):** `l_hint`, `l_dragging`, `l_menu`, `l_mloading`, `l_modal` (→ `SystemMenu`), `l_utilmenu`, `l_alwaysvisible`, `l_abovemain` (уведомления), `l_videoOverlay`, `l_infoBubble`, `l_main` (→ `ChatWindowStack`, **`LobbyWnd`**), `l_viewstate` (→ `HangarLayer`).
+
+**Важно:** `info_panel_route` создаётся всегда (если InfoPanel есть), даже без маршрута — `route_element_marker` = `[]` (раньше было `None`, до фикса `parse_info_panel_route`).
 
 ---
 
@@ -159,10 +161,14 @@ D:\develop\eve\
 │   └── parser.py        dict → ParsedUserInterface
 ├── tools\
 │   ├── capture.py       PID → samples/*.json
-│   └── debug.py         Counter типов + LobbyWnd + InfoPanel
+│   ├── debug.py         Counter типов + LobbyWnd + InfoPanel
+│   └── inspect_menu.py  структура контекстного меню
 ├── samples\
-│   ├── docked.json      ~636 KB
-│   └── in_space.json    ~1177 KB
+│   ├── docked.json                  ~636 KB
+│   ├── in_space.json                ~1177 KB
+│   ├── with_route.json              ~1152 KB
+│   ├── with_context_menu_gate.json  ~1169 KB
+│   └── with_context_menu_station.json ~1162 KB
 ├── check.py             samples/*.json → печать полей
 ├── README.md            как запустить
 ├── PROJECT_STATE.md     (этот файл)
@@ -178,18 +184,18 @@ D:\develop\eve\
 **Статусы:**
 | Файл | Статус |
 |---|---|
-| `core/__init__.py`, `state.py`, `parser.py` | ✅ готовы |
-| `tools/capture.py`, `tools/debug.py` | ✅ работают live |
-| `check.py` | ✅ работает |
-| `samples/docked.json`, `samples/in_space.json` | ✅ сняты |
+| `core/__init__.py`, `state.py`, `parser.py` | ✅ готовы (Phase 1+2 + context_menus) |
+| `tools/capture.py`, `tools/debug.py`, `tools/inspect_menu.py` | ✅ работают live |
+| `check.py` | ✅ работает (печатает context_menus, route markers) |
+| `samples/docked.json`, `in_space.json`, `with_route.json`, `with_context_menu_gate.json`, `with_context_menu_station.json` | ✅ сняты |
 | `README.md`, `PROJECT_STATE.md`, `ABYSS-STAGE-1.md`, `REFACTOR-PLAN.md` | ✅ готовы |
-| `samples/with_targets.json` и др. | ⏳ нужно снять |
+| `samples/with_targets.json`, `with_inventory.json` | ⏳ нужно снять (для Бездны) |
 
 ---
 
 ## ✅✅ СВЯЗКА РАБОТАЕТ END-TO-END (проверено live)
 
-**`docked.json`** (PID 11540, EN, в доке):
+### `docked.json` (PID 11540, EN, в доке)
 ```
 ship_ui: False          ← норма, ShipUI в доке не отрисовывается
 station: True
@@ -197,9 +203,11 @@ station: True
   abort: False
 overviews: 0
 system: Mettle sec: 100
+route markers: 0
+context_menus: 0
 ```
 
-**`in_space.json`** (PID 11540, EN, в космосе):
+### `in_space.json` (PID 11540, EN, в космосе)
 ```
 ship_ui: True
   hp: 100 100 100
@@ -210,19 +218,62 @@ station: False
 overviews: 1
   entries: 19
 system: Mettle sec: 100
+route markers: 0
+context_menus: 0
 ```
 
-**Вывод:** `DLL → json.loads → parser.py → state.py → check.py` работает. FSM уже может работать.
+### `with_route.json` (PID 9492, EN, в космосе с активным маршрутом)
+```
+ship_ui: True
+  hp: 100 100 100
+  cap: 100
+  modules: 3
+station: False
+overviews: 1
+  entries: 14
+system: Mettle sec: 100
+route markers: 18          ← ⭐ parse_info_panel_route работает
+context_menus: 0
+```
 
-**Что показал `debug.py` на `docked.json`:**
-- Top-типы: `Container`(158), `Sprite`(76), `EveLabelMedium`(46), `ContainerAutoSize`(31), `ResizeHandle`(26), `Line`(24), `ButtonIndicator`(19), `Icon`(18), `LayerCore`(14), `StretchSpriteHorizontal`(14), `Frame`(12), …
-- ShipUI/Capacitor/Gauge в доке — **только `SkillGauge`/`SkillPlanGauge`** (скилл-план).
-- `LobbyWnd` (region 1304,16,280,840) содержит `UndockButton` (name=`undockButton`), дочерний `EveLabelMedium` text=`Undock`, `CorvetteButton`, `AcademyShipButton`, …
-- InfoPanel: `headerLabelSystemName` text=`Mettle`; `nearestLocationInfo` text=`<url=showinfo:59956//60015198 alt='Current Station'>Mettle IV - AIR Laboratories</url>`.
+### `with_context_menu_gate.json` (PID 10140, ПКМ по первой иконке маршрута — Stargate)
+```
+route markers: 18
+context_menus: 1
+  menu at DisplayRegion(x=121, y=318, width=276, height=218)
+    entry: Jump Through Stargate      ← ⭐ ПКМ по gate
+    entry: Show Info
+    entry: Set Destination
+    entry: Add Waypoint
+    entry: Save Location...
+    entry: Show on Map
+    entry: Show in Mapbrowser (Solar System)
+    entry: Avoid Gallant (Solar System)
+```
+
+### `with_context_menu_station.json` (PID 10140, ПКМ по последней иконке — Station)
+```
+route markers: 1
+context_menus: 1
+  menu at DisplayRegion(x=120, y=318, width=241, height=288)
+    entry: Approach
+    entry: Orbit (1 000 m)
+    entry: Dock                        ← ⭐ ПКМ по station
+    entry: Look at
+    entry: Look At My Ship
+    entry: Lock Target
+    entry: Show Info
+    entry: Save Location...
+    entry: Remove Station from Overview
+    entry: Remove Waypoint
+```
+
+**Вывод:** `DLL → json.loads → parser.py → state.py → check.py` работает. `parse_info_panel_route` и `parse_context_menus` — подтверждены live. **Автопилот уже имеет все данные для warp/dock через route.**
 
 ---
 
-## ✅ Phase 1+2 парсера — реализовано
+## ✅ Phase 1+2 парсера — реализовано (полностью проверено live)
+
 - **0:** `parse_from_json_dict`, `parse_from_json_file`.
 - **1–3:** `_to_int` (в т.ч. `int_low32`), `_to_float`, `_to_bool`, `get_display_text` (включая Link), `get_color_percent`, `get_rotation`, `get_opacity`.
 - **4–6:** `DisplayRegion`, `subtract_region_from_region`, `as_ui_tree_node_with_display_region` (occlusion), `list_descendants_with_display_region`.
@@ -231,12 +282,30 @@ system: Mettle sec: 100
 - **9:** `parse_info_panel_container_from_ui_root` (location, route, agent missions, icons).
 - **10:** `parse_overview_window`, `parse_overview_window_entry`.
 - **11–13:** `parse_selected_item_window`, `parse_station_window`, `parse_neocom`, `parse_layer_abovemain`.
+- **12.5:** `parse_context_menus_from_ui_tree_root` ⭐ **новое** — `LayerCore name='l_menu'` → `ContextMenu name='menuview'` → `MenuEntryView` (text из `TextBody`).
 - **14:** `parse_user_interface_from_ui_tree`.
 
+**Структура контекстного меню (подтверждена live):**
+```
+LayerCore  name='l_menu'
+  └── ContextMenu  name='menuview'
+        └── MenuEntryView  name='context_menu_<Text>'
+              └── TextBody  ← текст пункта (локализованный)
+```
+
+**Тексты для автопилота:**
+| Что | Текст меню |
+|---|---|
+| Промежуточная точка (Stargate) | `Jump Through Stargate` |
+| Промежуточная точка (BM) | `Warp to Within 0 m` (не проверено, ожидается) |
+| Последняя точка (Station) | `Dock` |
+
+**Логика выбора в автопилоте:** ПКМ по первому маркеру маршрута. Если в меню есть `Dock` — это станция (последняя точка). Иначе `Jump Through Stargate` / `Warp to Within 0 m`.
+
 **Ограничения Phase 1+2:**
-- `info_panel_route` не проверялся с активным маршрутом.
-- `module_buttons: 3` — зависит от корабля.
-- `entries_headers` Overview на Sisi — проверить `cells_texts["Name"]/["Type"]/["Distance"]`.
+- `module_buttons: 3` — зависит от корабля (на боевом будет 8+).
+- `entries_headers` Overview на Sisi — не проверялись на боевых целях (только на пустом Overview).
+- BM-маршрут (`Warp to Within 0 m`) не проверен — нужен отдельный сэмпл.
 
 ---
 
@@ -255,18 +324,20 @@ system: Mettle sec: 100
 
 ---
 
-## ⏳ Phase 3 — парсеры
+## ⏳ Phase 3 — оставшиеся парсеры
 
-**Порядок (под Kestrel T0):**
+**Сделано:**
+- ✅ `parse_context_menus` (было в Phase 3, сделано раньше для автопилота)
+
+**Осталось (для Бездны):**
 
 | Приоритет | Парсер | Зачем |
 |---|---|---|
 | 1 | `parse_targets` | Приоритизация целей в баре |
 | 2 | `parse_overview_windows` (расширить) | Типы целей (`Skybreaker`, `Devoted Hunter`), дистанции |
-| 3 | `parse_context_menus` | Orbit/Approach/Loot All |
-| 4 | `parse_inventory_windows` | Филаменты, аммо, карго |
-| 5 | `parse_module_button_tooltip` | `optimalRange` |
-| 6 | `parse_heat_status_tooltip` | Heat status (перегрев) |
+| 3 | `parse_inventory_windows` | Филаменты, аммо, карго |
+| 4 | `parse_module_button_tooltip` | `optimalRange` |
+| 5 | `parse_heat_status_tooltip` | Heat status (перегрев) |
 | ❌ | ~~`parse_drones_window`~~ | Не нужен (курс — ракеты) |
 
 **Сэмплов нужных состояний нет** — ни публично, ни в репах Viir. Снимаем свои.
@@ -282,12 +353,9 @@ Get-Process exefile | Select-Object Id, MainWindowTitle   # PID
 | Сэмпл | Действие в EVE | Команда |
 |---|---|---|
 | `with_targets.json` | залочить 3–4 цели (Ctrl+клик) | `python tools\capture.py <PID> samples\with_targets.json` |
-| `with_context_menu.json` | правый клик по объекту, мышь не двигать | `python tools\capture.py <PID> samples\with_context_menu.json` |
 | `with_inventory.json` | открыть Inventory (Alt+T) → карго | `python tools\capture.py <PID> samples\with_inventory.json` |
 
-После каждого — `python tools\debug.py samples\<файл>.json` → Top-25 типов → убедиться, что `TargetInBar` / `ContextMenu` / `InventoryPrimary` реально в дереве.
-
-**Минимум для старта Phase 3: 3 сэмпла** — targets, context_menu, inventory.
+После каждого — `python tools\debug.py samples\<файл>.json` → Top-25 типов → убедиться, что `TargetInBar` / `InventoryPrimary` реально в дереве.
 
 ---
 
@@ -299,15 +367,15 @@ Get-Process exefile | Select-Object Id, MainWindowTitle   # PID
 
 ## ⚠️ Главный технический риск
 
-**Слой действий через PyAutoGUI — исследовательская часть.**
-- Никто в референсах не делал этого через PyAutoGUI — все через ISXEVE (API) или прямую инъекцию. Мы — первые в этой нише.
+**Слой действий через `pydirectinput` (не PyAutoGUI) — исследовательская часть.**
+- Никто в референсах не делал этого через `pydirectinput` — все через ISXEVE (API) или прямую инъекцию. Мы — первые в этой нише.
 - Попадёт ли клик в кнопку при разном разрешении / UI scale?
 - Успеет ли EVE отрисовать UI до клика?
 - Работает ли Ctrl+клик по Overview стабильно?
 - Работает ли Shift+клик (перегрев)?
 - **Если слой не заработает — проект стопорится.**
 
-**Митигация:** отлаживать на `packs/autopilot` (дешёвые ошибки), **не на Бездне**.
+**Митигация:** отлаживать на `packs/autopilot` (дешёвые ошибки), **не на Бездне**. PyAutoGUI — fallback.
 
 **Другие риски:**
 - PID/root_addr меняются → переподключение не спроектировано.
@@ -320,14 +388,23 @@ Get-Process exefile | Select-Object Id, MainWindowTitle   # PID
 
 ## ⏳ Точка продолжения
 
-1. Снять 3 сэмпла: `with_targets`, `with_context_menu`, `with_inventory`.
-2. Прогнать `debug.py` → зафиксировать имена типов.
-3. **(Опционально, но рекомендуется)** Разбить `parser.py` → `core/parser/` по `REFACTOR-PLAN.md`.
-4. Написать Phase 3: `parse_targets` → `parse_overview_windows` → `parse_context_menus` → `parse_inventory_windows` → `parse_module_button_tooltip`.
-5. **`core/action.py`, `core/actuator.py`, `core/source.py`, `core/pack.py`, `core/runtime.py`.**
-6. **Первый пакет — `packs/autopilot` (undock → warp → dock).** Разминка.
-7. **`packs/abyss` (Kestrel T0 Dark).**
-8. Параллельно — `tests/contract/test_gamestate_invariants.py`.
+1. `git add core\ tools\ check.py README.md PROJECT_STATE.md ABYSS-STAGE-1.md REFACTOR-PLAN.md` → commit → push.
+2. **Следующий шаг — `core/action.py`** (пока отложен по решению от 2026-12-07). Когда вернёмся:
+   - `core/action.py` — декларативные Action (`ClickAt`, `RightClickAt`, `ClickInContextMenu`, `KeyPress`, `KeyHold`, `NoOp`, `Sequence`, `VK`).
+   - `core/pack.py` — Protocol `tick(gs) -> List[Action]`.
+   - `core/actuator.py` — на `pydirectinput` + задержки 50–150 мс.
+   - `core/source.py` — `SanderlingSource(pid)` / `MockSource(path)`.
+   - `core/runtime.py` — цикл `snapshot → pack.tick → execute`.
+3. **(Опционально)** Разбить `parser.py` → `core/parser/` по `REFACTOR-PLAN.md`.
+4. **`packs/autopilot`** — HFSM: `Docked → Undocking → WarpToNextRouteMarker → Docking`. Логика:
+   - Docked: клик `station_window.undock_button`.
+   - Undocking: ждать, пока `station_window == None` и `ship_ui != None`.
+   - InSpace + route: ПКМ по первому `route_element_marker` → `ClickInContextMenu("Dock")` если последний, иначе `"Jump Through Stargate"` / `"Warp to Within 0 m"`.
+   - Warping: ждать `ship_ui.indication.maneuver_type == "Warp"`.
+   - Docking: ждать `station_window != None`.
+5. Phase 3 остальное: `parse_targets`, `parse_overview_windows` (расширить), `parse_inventory_windows`, `parse_module_button_tooltip`.
+6. `packs/abyss` (Kestrel T0 Dark).
+7. Параллельно — `tests/contract/test_gamestate_invariants.py`.
 
 ---
 
@@ -383,6 +460,7 @@ dsh web
 openspec --version    # 2.3.0
 dsh --version         # 0.2.3-alpha.2
 Get-Process exefile | Select-Object Id, MainWindowTitle
-python check.py samples\docked.json
-python check.py samples\in_space.json
+python check.py samples\with_route.json
+python check.py samples\with_context_menu_gate.json
+python check.py samples\with_context_menu_station.json
 ```

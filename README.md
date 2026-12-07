@@ -2,7 +2,7 @@
 
 Универсальная обвязка (рантайм) для ботов EVE Online: чтение памяти через **Sanderling**, нормализованный контракт `GameState`, сменные пакеты поведения поверх общего ядра. Стек: Sanderling (память) + DeepSeek (LLM-планировщик) + OpenSpec (спеки). Первые пакеты: автопилот → Бездна.
 
-**Текущий статус:** связка `DLL → JSON → parser → state` проверена end-to-end на живом клиенте (docked + in_space). Phase 1+2 парсера готовы. Phase 3 (targets, overview, context_menus, inventory, tooltips) — следующий шаг.
+**Текущий статус:** связка `DLL → JSON → parser → state` проверена end-to-end на живом клиенте. Phase 1+2 парсера + `parse_context_menus` готовы и подтверждены live. Phase 3 (targets, overview-расширение, inventory, tooltips) — следующий шаг.
 
 **Курс Бездны:** только ракетные корабли (missiles). Дроны не рассматриваем. Подробности — `ABYSS-STAGE-1.md`.
 
@@ -10,7 +10,7 @@
 - `README.md` (этот файл) — как запустить.
 - `PROJECT_STATE.md` — состояние кода, прогресс, точка продолжения.
 - `ABYSS-STAGE-1.md` — аналитика Бездны Этап 1 (Kestrel, T0 Dark, ракетный путь).
-- `REFACTOR-PLAN.md` — план разбиения `parser.py` на `core/parser/` (перед Phase 3).
+- `REFACTOR-PLAN.md` — план разбиения `parser.py` на `core/parser/`.
 
 ---
 
@@ -24,10 +24,14 @@ D:\develop\eve\
 │   └── parser.py              # dict → ParsedUserInterface
 ├── tools\
 │   ├── capture.py             # PID → samples/*.json (через clr.AddReference)
-│   └── debug.py               # Counter типов, LobbyWnd, InfoPanel
+│   ├── debug.py               # Counter типов, LobbyWnd, InfoPanel
+│   └── inspect_menu.py        # структура контекстного меню
 ├── samples\                   # сэмплы деревьев (вне git)
 │   ├── docked.json
-│   └── in_space.json
+│   ├── in_space.json
+│   ├── with_route.json
+│   ├── with_context_menu_gate.json
+│   └── with_context_menu_station.json
 ├── check.py                   # samples/*.json → печать полей GameState
 │
 ├── alternate-ui-static\       # статический просмотрщик дерева (alternate-ui.html)
@@ -138,8 +142,34 @@ dsh --version         # 0.2.3-alpha.2
 | `hp` | — | 100/100/100 |
 | `overviews` | 0 | ≥1 |
 | `system` | Mettle sec 100 | Mettle sec 100 |
+| `context_menus` | 0 | 0 |
 
 Если `ship_ui: False` в космосе или `TypeError` — прогнать `python tools\debug.py samples\in_space.json` и посмотреть реальные `pythonObjectTypeName`.
+
+### Снять сэмпл с маршрутом (для автопилота)
+
+1. В EVE: установить маршрут (2+ точки, последняя — станция), выйти в космос.
+
+2. Снять маршрут:
+   ```powershell
+   python tools\capture.py <PID> samples\with_route.json
+   python check.py samples\with_route.json
+   ```
+   **Ожидаемо:** `route markers: >0`.
+
+3. ПКМ по **первой** иконке маршрута (Stargate), меню открылось, мышь не двигать:
+   ```powershell
+   python tools\capture.py <PID> samples\with_context_menu_gate.json
+   python check.py samples\with_context_menu_gate.json
+   ```
+   **Ожидаемо:** `context_menus: 1`, `entry: Jump Through Stargate`.
+
+4. ПКМ по **последней** иконке (Station), меню открылось, мышь не двигать:
+   ```powershell
+   python tools\capture.py <PID> samples\with_context_menu_station.json
+   python check.py samples\with_context_menu_station.json
+   ```
+   **Ожидаемо:** `context_menus: 1`, `entry: Dock`.
 
 ### Просмотр дерева UI
 
@@ -197,17 +227,18 @@ import read_memory_64_bit as r
 
 ---
 
-## Что реализовано в парсере (Phase 1+2)
+## Что реализовано в парсере (Phase 1+2 + context_menus)
 
 - **Дерево:** `parse_from_json_dict`, `parse_ui_tree_with_display_region_from_ui_tree`, `list_descendants_with_display_region`, `subtract_region_from_region` (occlusion).
 - **Примитивы:** `_to_int` (в т.ч. `int_low32`), `_to_float`, `_to_bool`, `get_display_text` (включая Link-объект), `get_color_percent`, `get_rotation`, `get_opacity`.
 - **ShipUI:** HP (`shieldGauge`/`armorGauge`/`structureGauge` через `_lastValue`), capacitor по `pmark`, `indication.maneuver_type` (Warp/Jump/Orbit/Approach + Korean), модули (`ShipSlot`/`ModuleButton`), heat gauges.
-- **InfoPanel:** `current_solar_system_name`, `security_status_percent`, `InfoPanelRoute` (маркеры автопилота), agent missions, icons.
+- **InfoPanel:** `current_solar_system_name`, `security_status_percent`, `InfoPanelRoute` (маркеры автопилота — **подтверждено live: 18 маркеров**), agent missions, icons.
 - **Overview:** `parse_overview_window`, `parse_overview_window_entry` — `cells_texts`, `object_distance_in_meters`, `common_indications` (targeting/jamming/warp disrupting).
 - **Station:** `undock_button`, `abort_undock_button` по тексту кнопки.
+- **Context menus** ⭐: `parse_context_menus_from_ui_tree_root` — `LayerCore name='l_menu'` → `ContextMenu name='menuview'` → `MenuEntryView` (text из `TextBody`). **Подтверждено live: gate → `Jump Through Stargate`, station → `Dock`.**
 - **Прочее:** `SelectedItemWindow.orbit_button`, `Neocom.clock`, `LayerAbovemain.quick_message`.
 
-**Phase 3 (следующий шаг):** `parse_targets` → `parse_overview_windows` (расширить) → `parse_context_menus` → `parse_inventory_windows` → `parse_module_button_tooltip` → `parse_heat_status_tooltip`. Подробности — `ABYSS-STAGE-1.md`.
+**Phase 3 (следующий шаг):** `parse_targets` → `parse_overview_windows` (расширить) → `parse_inventory_windows` → `parse_module_button_tooltip` → `parse_heat_status_tooltip`. Подробности — `ABYSS-STAGE-1.md`.
 
 **Не планируется:** `parse_drones_window` (курс — только ракеты, без дронов).
 
@@ -218,7 +249,7 @@ import read_memory_64_bit as r
 - **Корабль:** Kestrel (ракетный фрегат, ~4.4M ISK, DPS 82, танк 33 EHP/s, ~800k SP).
 - **Tier:** T0 Tranquil, филамент **Dark**, доход ~12–25M ISK/ч.
 - **Стратегия выживания:** в Бездне нельзя варпать — выживание через приоритизацию целей, кайтинг (orbit 1 км, `Devoted Hunter` 500 м), перегрев при угрозе, **выход через кондуит** при провале.
-- **Логика:** портируется из `tehbot` (`obj_PrioritizedTargets`, `FightOrFlight`, `AutoModule`) + EVE Uni + форумы. Реализация — своя (Sanderling + PyAutoGUI).
+- **Логика:** портируется из `tehbot` (`obj_PrioritizedTargets`, `FightOrFlight`, `AutoModule`) + EVE Uni + форумы. Реализация — своя (Sanderling + `pydirectinput`, PyAutoGUI как fallback).
 
 **Полный документ:** `ABYSS-STAGE-1.md`.
 
@@ -226,11 +257,11 @@ import read_memory_64_bit as r
 
 ## Известные ограничения
 
-- `info_panel_route` не проверялся на маршруте (только в космосе без route).
 - `module_buttons: 3` — зависит от корабля; проверить на боевом с 8+ модулями.
 - `entries_headers` в Overview на Sisi могут отличаться от Elm-эталона — проверить `cells_texts` на боевых целях.
 - RU-клиент не поддерживается: тексты кнопок и system-name приходят с `<localized>`-обёрткой.
-- `parse_targets`, `inventory`, `context_menus` — не реализованы (Phase 3).
+- BM-маршрут (`Warp to Within 0 m`) не проверен — нужен отдельный сэмпл с BM (не Stargate).
+- `parse_targets`, `inventory`, `tooltips` — не реализованы (Phase 3).
 - `parse_drones_window` — **не планируется** (курс — ракеты).
 
 ---
@@ -270,15 +301,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 ### Точка продолжения
 
 1. `git add core\ tools\ check.py README.md PROJECT_STATE.md ABYSS-STAGE-1.md REFACTOR-PLAN.md` → commit → push (убедиться, что `samples/*.json` в `.gitignore`).
-2. **Phase 3** парсера (порядок — под Kestrel T0, см. `ABYSS-STAGE-1.md`):
-   - Снять 3 сэмпла: `with_targets`, `with_context_menu`, `with_inventory`.
-   - Прогнать `debug.py` → зафиксировать реальные имена типов.
-   - Написать `parse_targets` → `parse_overview_windows` (расширить) → `parse_context_menus` → `parse_inventory_windows` → `parse_module_button_tooltip`.
-3. **(Опционально)** Разбить `parser.py` → `core/parser/` по `REFACTOR-PLAN.md`.
-4. `core/action.py`, `core/source.py`, `core/pack.py`, `core/runtime.py`.
-5. Первый пакет — `packs/autopilot` (undock → warp → dock) — разминка.
-6. `packs/abyss` по `ABYSS-STAGE-1.md` (Kestrel T0 Dark).
-7. `tests/contract/test_gamestate_invariants.py`.
+2. **`core/action.py`** — декларативные Action (`ClickAt`, `RightClickAt`, `ClickInContextMenu`, `KeyPress`, `NoOp`, `VK`). Пока отложен.
+3. `core/pack.py` → `core/actuator.py` (`pydirectinput`) → `core/source.py` → `core/runtime.py`.
+4. **`packs/autopilot`** — HFSM: `Docked → Undocking → WarpToNextRouteMarker → Docking`.
+5. **(Опционально)** Разбить `parser.py` → `core/parser/` по `REFACTOR-PLAN.md`.
+6. **Phase 3** остальное: `parse_targets` → `parse_overview_windows` (расширить) → `parse_inventory_windows` → `parse_module_button_tooltip`.
+7. `packs/abyss` по `ABYSS-STAGE-1.md` (Kestrel T0 Dark).
+8. `tests/contract/test_gamestate_invariants.py`.
 
 ### Референсы (`D:\develop\`, вне git)
 

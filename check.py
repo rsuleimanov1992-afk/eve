@@ -36,3 +36,15 @@ for ow in ui.overview_windows:
 if ui.info_panel_container and ui.info_panel_container.info_panel_location_info:
     li = ui.info_panel_container.info_panel_location_info
     print("system:", li.current_solar_system_name, "sec:", li.security_status_percent)
+
+if ui.info_panel_container and ui.info_panel_container.info_panel_route:
+    rpm = ui.info_panel_container.info_panel_route.route_element_marker
+    print("route markers:", len(rpm))
+else:
+    print("route markers: None (info_panel_route is None)")
+
+print("context_menus:", len(ui.context_menus))
+for m in ui.context_menus:
+    print("  menu at", m.ui_node.total_display_region)
+    for e in m.entries:
+        print("    entry:", e.text)
