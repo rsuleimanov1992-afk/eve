@@ -388,23 +388,22 @@ Get-Process exefile | Select-Object Id, MainWindowTitle   # PID
 
 ## ⏳ Точка продолжения
 
-1. `git add core\ tools\ check.py README.md PROJECT_STATE.md ABYSS-STAGE-1.md REFACTOR-PLAN.md` → commit → push.
-2. **Следующий шаг — `core/action.py`** (пока отложен по решению от 2026-12-07). Когда вернёмся:
+1. **Следующий шаг — `core/action.py`** (пока отложен по решению от 2026-12-07). Когда вернёмся:
    - `core/action.py` — декларативные Action (`ClickAt`, `RightClickAt`, `ClickInContextMenu`, `KeyPress`, `KeyHold`, `NoOp`, `Sequence`, `VK`).
    - `core/pack.py` — Protocol `tick(gs) -> List[Action]`.
    - `core/actuator.py` — на `pydirectinput` + задержки 50–150 мс.
    - `core/source.py` — `SanderlingSource(pid)` / `MockSource(path)`.
    - `core/runtime.py` — цикл `snapshot → pack.tick → execute`.
-3. **(Опционально)** Разбить `parser.py` → `core/parser/` по `REFACTOR-PLAN.md`.
-4. **`packs/autopilot`** — HFSM: `Docked → Undocking → WarpToNextRouteMarker → Docking`. Логика:
+2. **(Опционально)** Разбить `parser.py` → `core/parser/` по `REFACTOR-PLAN.md`.
+3. **`packs/autopilot`** — HFSM: `Docked → Undocking → WarpToNextRouteMarker → Docking`. Логика:
    - Docked: клик `station_window.undock_button`.
    - Undocking: ждать, пока `station_window == None` и `ship_ui != None`.
    - InSpace + route: ПКМ по первому `route_element_marker` → `ClickInContextMenu("Dock")` если последний, иначе `"Jump Through Stargate"` / `"Warp to Within 0 m"`.
    - Warping: ждать `ship_ui.indication.maneuver_type == "Warp"`.
    - Docking: ждать `station_window != None`.
-5. Phase 3 остальное: `parse_targets`, `parse_overview_windows` (расширить), `parse_inventory_windows`, `parse_module_button_tooltip`.
-6. `packs/abyss` (Kestrel T0 Dark).
-7. Параллельно — `tests/contract/test_gamestate_invariants.py`.
+4. Phase 3 остальное: `parse_targets`, `parse_overview_windows` (расширить), `parse_inventory_windows`, `parse_module_button_tooltip`.
+5. `packs/abyss` (Kestrel T0 Dark).
+6. Параллельно — `tests/contract/test_gamestate_invariants.py`.
 
 ---
 
