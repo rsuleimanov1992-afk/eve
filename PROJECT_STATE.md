@@ -1,4 +1,4 @@
-# 📌 Состояние проекта (v10)
+# 📌 Состояние проекта (v11)
 
 ## 🎯 Цель
 Универсальная обвязка для ботов EVE Online. Сменные пакеты поведения поверх общего ядра. **Порядок: сначала автопилот, потом Бездна.** Стек: Sanderling (память) + DeepSeek (LLM) + OpenSpec (спеки).
@@ -25,15 +25,14 @@
 ```
 Phase 1+2 (парсер базовый) → ✅ готово, проверено live
 Phase 3 (targets, inventory, tooltips) → context_menus ✅ готов; остальное — по мере
-core/action + actuator + source + runtime → следующий шаг
-    → packs/autopilot (undock → warp → dock)   ← РАЗМИНКА
-    → packs/abyss (Kestrel T0 Dark)            ← ОСНОВНАЯ ЦЕЛЬ
+Spike кликов через pydirectinput → ✅ ПРОЙДЕН (v0 автопилота работает end-to-end)
+Автопилот v1 (быстрый snapshot + учёт maneuver) → следующий шаг
+core/action + actuator + source + runtime → после v1
+    → packs/autopilot                            ← РАЗМИНКА (spike v0 уже летает)
+    → packs/abyss (Kestrel T0 Dark)              ← ОСНОВНАЯ ЦЕЛЬ
 ```
 
-**Почему автопилот первым:**
-1. Отладка слоя действий (клики, задержки, stuck) в **дешёвых условиях** — без 20-мин таймера и потери корабля.
-2. Проверка `SanderlingSource` и `Runtime` на простой логике.
-3. `packs/abyss` потом строится на проверенном фундаменте.
+**Почему автопилот первым:** отладка слоя действий в дешёвых условиях, проверка `SanderlingSource`/`Runtime`, фундамент для `packs/abyss`.
 
 ---
 
@@ -53,6 +52,7 @@ core/action + actuator + source + runtime → следующий шаг
   - **DSH умеет ходить в интернет** (web_search/web_fetch, плагины dsh-browser и др.).
 - **OpenSpec:** 2.3.0, 7 навыков в `~/.agents/skills`, команды `/openspec-*` работают.
 - **API-ключ DeepSeek не куплен** — `platform.deepseek.com`, Model ID `deepseek-flash`, вводить в DSH → Settings → Models → DeepSeek.
+- **PyDirectInput 1.0.4** установлен (`pip install pydirectinput`).
 
 ---
 
@@ -74,6 +74,7 @@ core/action + actuator + source + runtime → следующий шаг
 | `EnumeratePossibleAddressesForUIRootObjectsFromProcessId` | `IImmutableList<ulong>(Int32 pid)` |
 | `ReadUITreeFromAddress` | `UITreeNode(UInt64 addr, IMemoryReader, Int32 depth)` |
 | `SerializeMemoryReadingNodeToJson` | `String(Object)` |
+| `MemoryReaderFromLiveProcess` | `MemoryReader(Int32 pid)` — **обязателен**, без него `ReadUITreeFromAddress` падает |
 
 **Критично:** `read_memory_64_bit` — .NET-сборка, импортируется **только так**:
 ```python
@@ -89,11 +90,11 @@ import read_memory_64_bit as r
 - Клиент на **EN**. RU-клиент даёт `ship_ui: False` + `<localized hint="...">` — не поддерживается.
 - **PID меняется** при перезапуске — узнавать: `Get-Process exefile | Select-Object Id, MainWindowTitle`.
 - **`root_addr` меняется** при релоге — `capture.py` подбирает сам (16 кандидатов → тот, где есть `l_main` или `ShipUI`).
-- **Скорость:** init ~20 с, полный дамп ~20–26 с, тик depth 1–3 → 11–13 мс, 12–37 КБ.
+- **Скорость:** init ~20 с, полный дамп (`depth=999`) ~20–26 с, тик `depth=1–3` → 11–13 мс, `depth=20` → 100–300 мс, 12–37 КБ.
 
 **Структура `UIRoot` (EN, Sisi):** `l_hint`, `l_dragging`, `l_menu`, `l_mloading`, `l_modal` (→ `SystemMenu`), `l_utilmenu`, `l_alwaysvisible`, `l_abovemain` (уведомления), `l_videoOverlay`, `l_infoBubble`, `l_main` (→ `ChatWindowStack`, **`LobbyWnd`**), `l_viewstate` (→ `HangarLayer`).
 
-**Важно:** `info_panel_route` создаётся всегда (если InfoPanel есть), даже без маршрута — `route_element_marker` = `[]` (раньше было `None`, до фикса `parse_info_panel_route`).
+**Важно:** `info_panel_route` создаётся всегда (если InfoPanel есть), даже без маршрута — `route_element_marker` = `[]`.
 
 ---
 
@@ -162,7 +163,12 @@ D:\develop\eve\
 ├── tools\
 │   ├── capture.py       PID → samples/*.json
 │   ├── debug.py         Counter типов + LobbyWnd + InfoPanel
-│   └── inspect_menu.py  структура контекстного меню
+│   ├── inspect_menu.py  структура контекстного меню
+│   ├── spike_click.py   координаты окна + Undock (шаг 1)
+│   ├── spike_hover.py   наведение мыши на Undock (шаг 2)
+│   ├── spike_click2.py  клик Undock + проверка через память (шаг 3)
+│   ├── spike_route.py   ПКМ по маркеру + клик по меню (шаг 4)
+│   └── spike_autopilot.py  цикл undock → маршрут → dock (шаг 5)
 ├── samples\
 │   ├── docked.json                  ~636 KB
 │   ├── in_space.json                ~1177 KB
@@ -186,8 +192,9 @@ D:\develop\eve\
 |---|---|
 | `core/__init__.py`, `state.py`, `parser.py` | ✅ готовы (Phase 1+2 + context_menus) |
 | `tools/capture.py`, `tools/debug.py`, `tools/inspect_menu.py` | ✅ работают live |
-| `check.py` | ✅ работает (печатает context_menus, route markers) |
-| `samples/docked.json`, `in_space.json`, `with_route.json`, `with_context_menu_gate.json`, `with_context_menu_station.json` | ✅ сняты |
+| `tools/spike_click.py` … `spike_autopilot.py` | ✅ спайки пройдены (см. ниже) |
+| `check.py` | ✅ работает |
+| `samples/*.json` (5 штук) | ✅ сняты |
 | `README.md`, `PROJECT_STATE.md`, `ABYSS-STAGE-1.md`, `REFACTOR-PLAN.md` | ✅ готовы |
 | `samples/with_targets.json`, `with_inventory.json` | ⏳ нужно снять (для Бездны) |
 
@@ -195,215 +202,131 @@ D:\develop\eve\
 
 ## ✅✅ СВЯЗКА РАБОТАЕТ END-TO-END (проверено live)
 
-### `docked.json` (PID 11540, EN, в доке)
-```
-ship_ui: False          ← норма, ShipUI в доке не отрисовывается
-station: True
-  undock: True
-  abort: False
-overviews: 0
-system: Mettle sec: 100
-route markers: 0
-context_menus: 0
-```
-
-### `in_space.json` (PID 11540, EN, в космосе)
-```
-ship_ui: True
-  hp: 100 100 100
-  cap: 100
-  modules: 3
-  maneuver: None
-station: False
-overviews: 1
-  entries: 19
-system: Mettle sec: 100
-route markers: 0
-context_menus: 0
-```
-
-### `with_route.json` (PID 9492, EN, в космосе с активным маршрутом)
-```
-ship_ui: True
-  hp: 100 100 100
-  cap: 100
-  modules: 3
-station: False
-overviews: 1
-  entries: 14
-system: Mettle sec: 100
-route markers: 18          ← ⭐ parse_info_panel_route работает
-context_menus: 0
-```
-
-### `with_context_menu_gate.json` (PID 10140, ПКМ по первой иконке маршрута — Stargate)
-```
-route markers: 18
-context_menus: 1
-  menu at DisplayRegion(x=121, y=318, width=276, height=218)
-    entry: Jump Through Stargate      ← ⭐ ПКМ по gate
-    entry: Show Info
-    entry: Set Destination
-    entry: Add Waypoint
-    entry: Save Location...
-    entry: Show on Map
-    entry: Show in Mapbrowser (Solar System)
-    entry: Avoid Gallant (Solar System)
-```
-
-### `with_context_menu_station.json` (PID 10140, ПКМ по последней иконке — Station)
-```
-route markers: 1
-context_menus: 1
-  menu at DisplayRegion(x=120, y=318, width=241, height=288)
-    entry: Approach
-    entry: Orbit (1 000 m)
-    entry: Dock                        ← ⭐ ПКМ по station
-    entry: Look at
-    entry: Look At My Ship
-    entry: Lock Target
-    entry: Show Info
-    entry: Save Location...
-    entry: Remove Station from Overview
-    entry: Remove Waypoint
-```
-
-**Вывод:** `DLL → json.loads → parser.py → state.py → check.py` работает. `parse_info_panel_route` и `parse_context_menus` — подтверждены live. **Автопилот уже имеет все данные для warp/dock через route.**
+Парсер (`docked` / `in_space` / `with_route` / `with_context_menu_gate` / `with_context_menu_station`) — см. предыдущую версию, без изменений.
 
 ---
 
-## ✅ Phase 1+2 парсера — реализовано (полностью проверено live)
+## ✅✅ SPIKE КЛИКОВ — ПРОЙДЕН (шаги 1–5, live)
+
+### Координатная модель (зафиксировать)
+- Окно EVE: **borderless fullscreen 1600×1000**, `rect=(0,0,1600,1000)` — screen coords = client coords.
+- DPI окна EVE = **96** (100%), Windows scaling = 100%.
+- `DisplayRegion` из Sanderling **совпадает с экранными пикселями 1:1**, поправок на DPI/UI scale не нужно.
+- `total_display_region` — экранная область; `self_display_region` — локальная относительно родителя.
+- **`DisplayRegion` живёт в `ui_node.total_display_region`** для `InfoPanelRouteRouteElementMarker`, `ContextMenu`, `ContextMenuEntry`, `StationWindow.undock_button` — это `UITreeNodeWithDisplayRegion`, у него поля `total_display_region`, а не `region`.
+- Центр кнопки: `(x + w//2, y + h//2)`.
+
+### Шаг 1–2: координаты и наведение
+- `Undock` кнопка: `total_display_region = (1314, 278, 260, 40)` → центр **(1444, 298)**.
+- Курсор через `pydirectinput.moveTo(1444, 298)` — точно на кнопке. ✅
+- Обязательно: `SetProcessDpiAwareness(2)` + `SetForegroundWindow(hwnd)` перед кликом. `GetDpiForWindow` живёт в **user32.dll** (не в shcore).
+
+### Шаг 3: клик Undock
+- `pydirectinput.moveTo(...) → sleep(0.1) → click()` → `station=True ship=False` → `station=False ship=True` через 5 с. ✅
+
+### Шаг 4: ПКМ по маркеру маршрута + клик по меню
+- ПКМ по `markers[0].ui_node.total_display_region` → через 0.8 с появляется `context_menu`. ✅
+- Меню содержит пункты, координаты `entry.ui_node.total_display_region` работают. ✅
+- Клик по пункту → меню закрывается (`context_menus: 0`), `maneuver: Warp`. ✅
+
+**Важный нюанс текста пункта меню:** для станции пришло `'Warp to Within (0 m)'` — **со скобками и пробелом**. В автопилоте матчить по `startswith("Warp to Within")`, не по точному равенству.
+
+### Шаг 5: автопилот v0 (цикл undock → route → dock)
+- Прогон live: `[0] docked=True` → undock → `[1] ship=True markers=2` → ПКМ → `Jump Through Stargate` → `[2] maneuver=Warp` → … → `[3] markers=1` → ПКМ → `Jump Through Stargate` → `[4] maneuver=Warp`. Цикл до конца не проверен (прерван вручную).
+- **Логика цикла работает**: undock, ПКМ по первому маркеру, выбор пункта, повтор.
+- **Известные проблемы v0:**
+  1. **Скорость.** Каждый `snapshot()` — `depth=999` (~20 с). Между действиями ~25–40 с вместо 1–2 с.
+  2. **Нет учёта `maneuver`.** На итерации с `maneuver=Warp` цикл всё равно пытается ПКМ (меню не появляется, retry). Нужен блок на `maneuver in ("Warp","Jump")`.
+  3. **Слепой `sleep(4)`** после клика — заменяется на polling состояния.
+  4. **`esc` при отсутствии меню** — пока спайк, в v1 ретрай/диагностика.
+
+**Вывод:** слой `pydirectinput` доказан, автопилот технически возможен. Требуется v1: быстрый `fast_tick` (кэш `root_addr`, `depth=20`) + `full_dump` только перед кликом + учёт состояний. Оценка v1 — 1 день.
+
+---
+
+## ✅ Phase 1+2 парсера — реализовано (без изменений)
 
 - **0:** `parse_from_json_dict`, `parse_from_json_file`.
-- **1–3:** `_to_int` (в т.ч. `int_low32`), `_to_float`, `_to_bool`, `get_display_text` (включая Link), `get_color_percent`, `get_rotation`, `get_opacity`.
-- **4–6:** `DisplayRegion`, `subtract_region_from_region`, `as_ui_tree_node_with_display_region` (occlusion), `list_descendants_with_display_region`.
+- **1–3:** `_to_int`, `_to_float`, `_to_bool`, `get_display_text`, `get_color_percent`, `get_rotation`, `get_opacity`.
+- **4–6:** `DisplayRegion`, `subtract_region_from_region`, `as_ui_tree_node_with_display_region`, `list_descendants_with_display_region`.
 - **7:** `parse_number_truncating…`, `parse_overview_entry_distance_in_meters_from_text`.
-- **8:** `parse_ship_ui_from_ui_tree_root` (HP, cap, indication, modules, heat).
-- **9:** `parse_info_panel_container_from_ui_root` (location, route, agent missions, icons).
+- **8:** `parse_ship_ui_from_ui_tree_root`.
+- **9:** `parse_info_panel_container_from_ui_root`.
 - **10:** `parse_overview_window`, `parse_overview_window_entry`.
 - **11–13:** `parse_selected_item_window`, `parse_station_window`, `parse_neocom`, `parse_layer_abovemain`.
-- **12.5:** `parse_context_menus_from_ui_tree_root` ⭐ **новое** — `LayerCore name='l_menu'` → `ContextMenu name='menuview'` → `MenuEntryView` (text из `TextBody`).
+- **12.5:** `parse_context_menus_from_ui_tree_root`.
 - **14:** `parse_user_interface_from_ui_tree`.
 
-**Структура контекстного меню (подтверждена live):**
+**Структура контекстного меню (live):**
 ```
 LayerCore  name='l_menu'
   └── ContextMenu  name='menuview'
         └── MenuEntryView  name='context_menu_<Text>'
-              └── TextBody  ← текст пункта (локализованный)
+              └── TextBody
 ```
 
-**Тексты для автопилота:**
-| Что | Текст меню |
+**Тексты для автопилота (live-подтверждено):**
+| Что | Точный текст |
 |---|---|
-| Промежуточная точка (Stargate) | `Jump Through Stargate` |
-| Промежуточная точка (BM) | `Warp to Within 0 m` (не проверено, ожидается) |
-| Последняя точка (Station) | `Dock` |
-
-**Логика выбора в автопилоте:** ПКМ по первому маркеру маршрута. Если в меню есть `Dock` — это станция (последняя точка). Иначе `Jump Through Stargate` / `Warp to Within 0 m`.
-
-**Ограничения Phase 1+2:**
-- `module_buttons: 3` — зависит от корабля (на боевом будет 8+).
-- `entries_headers` Overview на Sisi — не проверялись на боевых целях (только на пустом Overview).
-- BM-маршрут (`Warp to Within 0 m`) не проверен — нужен отдельный сэмпл.
+| Stargate | `Jump Through Stargate` |
+| Station | `Dock` |
+| BM (warp-to) | `Warp to Within (0 m)` ← **скобки! матчить `startswith("Warp to Within")`** |
 
 ---
 
-## ✅ Аналитика Бездны — Этап 1 (кратко)
-
-**Полный документ:** `ABYSS-STAGE-1.md`.
-
-- **Kestrel** (ракетный фрегат), фит ~4.4M ISK, DPS 82 (120 с T2 launchers), танк 33 EHP/s, ~800k SP.
-- **T0 Tranquil, филамент Dark.** Доход ~12–25M ISK/ч.
-- **Курс — только ракеты** (missiles). Дроны не рассматриваем. `parse_drones_window` **не нужен**.
-- Прогрессия: **Kestrel (T0) → Corax/Hookbill (T1) → Caracal → CNI → Cerberus**.
-- **В Бездне нельзя варпать.** Выживание через приоритизацию, кайтинг (orbit 1 км / `Devoted Hunter` 500 м / кайтинг 10 км), перегрев при угрозе, **выход через кондуит**.
-- Логика из `tehbot` (`obj_PrioritizedTargets`, `FightOrFlight`, `AutoModule`) + EVE Uni + форумы. Реализация — Sanderling + PyAutoGUI.
-
-**Пререквизиты (готовит человек):** филаменты Dark T0, две «зелёные» букмарки (Станция + Safe Spot), боезапас, Kestrel фичен в доке.
+## ✅ Аналитика Бездны — Этап 1 (без изменений)
+См. `ABYSS-STAGE-1.md`. Kestrel, T0 Tranquil Dark, ракеты, кайтинг, перегрев, выход через кондуит.
 
 ---
 
-## ⏳ Phase 3 — оставшиеся парсеры
-
-**Сделано:**
-- ✅ `parse_context_menus` (было в Phase 3, сделано раньше для автопилота)
-
-**Осталось (для Бездны):**
-
+## ⏳ Phase 3 — оставшиеся парсеры (для Бездны)
 | Приоритет | Парсер | Зачем |
 |---|---|---|
-| 1 | `parse_targets` | Приоритизация целей в баре |
-| 2 | `parse_overview_windows` (расширить) | Типы целей (`Skybreaker`, `Devoted Hunter`), дистанции |
+| 1 | `parse_targets` | Приоритизация целей |
+| 2 | `parse_overview_windows` (расширить) | Типы/дистанции целей |
 | 3 | `parse_inventory_windows` | Филаменты, аммо, карго |
 | 4 | `parse_module_button_tooltip` | `optimalRange` |
-| 5 | `parse_heat_status_tooltip` | Heat status (перегрев) |
-| ❌ | ~~`parse_drones_window`~~ | Не нужен (курс — ракеты) |
+| 5 | `parse_heat_status_tooltip` | Перегрев |
+| ❌ | `parse_drones_window` | Не нужен |
 
-**Сэмплов нужных состояний нет** — ни публично, ни в репах Viir. Снимаем свои.
-
-### Как снимать (проверенный `capture.py`)
-
-```powershell
-cd D:\develop\eve
-$env:PYTHONNET_RUNTIME = "coreclr"
-Get-Process exefile | Select-Object Id, MainWindowTitle   # PID
-```
-
-| Сэмпл | Действие в EVE | Команда |
-|---|---|---|
-| `with_targets.json` | залочить 3–4 цели (Ctrl+клик) | `python tools\capture.py <PID> samples\with_targets.json` |
-| `with_inventory.json` | открыть Inventory (Alt+T) → карго | `python tools\capture.py <PID> samples\with_inventory.json` |
-
-После каждого — `python tools\debug.py samples\<файл>.json` → Top-25 типов → убедиться, что `TargetInBar` / `InventoryPrimary` реально в дереве.
+**Сэмплов нет** — снимаем свои (`with_targets.json`, `with_inventory.json`) через `capture.py`.
 
 ---
 
-## ⚠️ Про гайд Sanderling (`how-to-collect-samples...`)
+## ⚠️ Главный технический риск — СНИЖЕН
 
-Гайд **не про наш сценарий**. Он про снятие **сырых слепков процесса** (ZIP с дампом памяти + скриншоты) для разработчиков Sanderling, чтобы чинили offsets. Нам это не нужно — DLL уже работает, отдаёт валидный JSON. `capture.py` — правильный инструмент. Гайд пригодится **только если CCP сломает offsets** после патча.
+~~Слой действий через `pydirectinput` — исследовательская часть.~~ **Доказан на spike (шаги 1–5).** Координаты 1:1, клики попадают, ПКМ→меню→клик работает, цикл автопилота живой.
 
----
+**Остаточные риски:**
+- **Другие разрешения / UI scale.** Проверено только на 1600×1000 / 100%. При смене разрешения — перепроверить spike 1–2 (смещения). Пока не блокер (тестовый аккаунт на одном мониторе).
+- **Переподключение при смене PID / `root_addr`** (релог, рестарт клиента) — не спроектировано. В v1 `SanderlingSource` должен уметь переинициализироваться.
+- **Stuck detection** — не спроектировано. В v1: таймауты по фазам + `esc`/перезаход.
+- **Death handling** — только «→ Critical».
+- **Скорость снапшота** — v0 ~20 с на полный дамп, блокирует реактивность. v1: `fast_tick` + кэш.
 
-## ⚠️ Главный технический риск
-
-**Слой действий через `pydirectinput` (не PyAutoGUI) — исследовательская часть.**
-- Никто в референсах не делал этого через `pydirectinput` — все через ISXEVE (API) или прямую инъекцию. Мы — первые в этой нише.
-- Попадёт ли клик в кнопку при разном разрешении / UI scale?
-- Успеет ли EVE отрисовать UI до клика?
-- Работает ли Ctrl+клик по Overview стабильно?
-- Работает ли Shift+клик (перегрев)?
-- **Если слой не заработает — проект стопорится.**
-
-**Митигация:** отлаживать на `packs/autopilot` (дешёвые ошибки), **не на Бездне**. PyAutoGUI — fallback.
-
-**Другие риски:**
-- PID/root_addr меняются → переподключение не спроектировано.
-- Stuck detection → не спроектировано.
-- Death handling → только «→ Critical».
-
-**Аккаунт — не риск.** Тестовый, бесплатный, бан не критичен.
+**Аккаунт — не риск.**
 
 ---
 
 ## ⏳ Точка продолжения
 
-1. **Следующий шаг — `core/action.py`** (пока отложен по решению от 2026-12-07). Когда вернёмся:
-   - `core/action.py` — декларативные Action (`ClickAt`, `RightClickAt`, `ClickInContextMenu`, `KeyPress`, `KeyHold`, `NoOp`, `Sequence`, `VK`).
-   - `core/pack.py` — Protocol `tick(gs) -> List[Action]`.
-   - `core/actuator.py` — на `pydirectinput` + задержки 50–150 мс.
-   - `core/source.py` — `SanderlingSource(pid)` / `MockSource(path)`.
-   - `core/runtime.py` — цикл `snapshot → pack.tick → execute`.
-2. **(Опционально)** Разбить `parser.py` → `core/parser/` по `REFACTOR-PLAN.md`.
-3. **`packs/autopilot`** — HFSM: `Docked → Undocking → WarpToNextRouteMarker → Docking`. Логика:
-   - Docked: клик `station_window.undock_button`.
-   - Undocking: ждать, пока `station_window == None` и `ship_ui != None`.
-   - InSpace + route: ПКМ по первому `route_element_marker` → `ClickInContextMenu("Dock")` если последний, иначе `"Jump Through Stargate"` / `"Warp to Within 0 m"`.
-   - Warping: ждать `ship_ui.indication.maneuver_type == "Warp"`.
-   - Docking: ждать `station_window != None`.
-4. Phase 3 остальное: `parse_targets`, `parse_overview_windows` (расширить), `parse_inventory_windows`, `parse_module_button_tooltip`.
-5. `packs/abyss` (Kestrel T0 Dark).
-6. Параллельно — `tests/contract/test_gamestate_invariants.py`.
+1. **Автопилот v1** (следующий шаг, 1 день):
+   - `fast_tick(pid)` — `read_ui(depth=20)` + кэш `root_addr`, возвращает `{docked, ship, maneuver, markers}`. ~100–300 мс.
+   - `full_dump(pid)` — `depth=999`, только перед кликом (координаты маркеров/меню).
+   - Явные состояния: `Warp/Jump` → блокируемся до завершения; после клика — ждём старта маневра.
+   - Стоп: `docked && markers == 0`.
+   - `Warp to Within*` матчить через `startswith`.
+   - См. черновик `spike_autopilot.py` (в текущей версии — уже почти v1, доработать).
+2. **`core/action.py` + `core/pack.py` + `core/actuator.py` + `core/source.py` + `core/runtime.py`** (после v1, когда примитивы зафиксированы):
+   - `Action`: `ClickAt`, `RightClickAt`, `ClickInContextMenu`, `KeyPress`, `KeyHold`, `NoOp`, `Sequence`, `VK`.
+   - `Protocol tick(gs) -> List[Action]`.
+   - `actuator` — `pydirectinput` + задержки 50–150 мс.
+   - `SanderlingSource(pid)` / `MockSource(path)`.
+   - `Runtime`: цикл `snapshot → pack.tick → execute`.
+3. **`packs/autopilot`** — HFSM: `Docked → Undocking → WarpToNextRouteMarker → Docking`.
+4. **(Опционально)** Разбить `parser.py` → `core/parser/` по `REFACTOR-PLAN.md`.
+5. Phase 3: `parse_targets`, `parse_overview_windows` (расширить), `parse_inventory_windows`, `parse_module_button_tooltip`.
+6. `packs/abyss` (Kestrel T0 Dark).
 
 ---
 
@@ -414,7 +337,7 @@ InAbyssCombat:
   ├─ PrioritizeTargets (Skybreaker > Devoted Hunter > LANCE > ближайший)
   ├─ MaintainRange (orbit 1 км / Devoted Hunter 500 м / кайтинг 10 км)
   ├─ ManageModules (перегрев при угрозе)
-  ├─ EmergencyExit (подход к кондуиту при провале)
+  ├─ EmergencyExit
   ├─ ReloadingAmmo
   └─ Looting
 → ActivatingConduit → WarpToStation → Docking → Docked
@@ -425,29 +348,27 @@ InAbyssCombat:
 ## 📚 Референсы (`D:\develop\`, вне git)
 | Папка | Что |
 |---|---|
-| `viir-bots` | Elm-эталон парсера + автопилот (главный референс) |
-| `tehbot` | Логика Бездн (`Abyssal.iss`, `obj_PrioritizedTargets`, `FightOrFlight`, `AutoModule`, `NPCData.xml`) |
+| `viir-bots` | Elm-эталон парсера + автопилот |
+| `tehbot` | Логика Бездн |
 | `a-bot` | Архитектура на Sanderling |
-| `sanderling-upstream` | Свежие offsets, исходники ядра |
+| `sanderling-upstream` | Offsets, исходники ядра |
 | `eve-cv-bot` | Альтернатива через CV (резерв) |
-
-**Данные для Бездны:**
-- **Имена NPC** — `tehbot/NPCData.xml`, EVE University Wiki.
-- **Составы спавнов T0** — EVE University Wiki.
-- **Имена объектов** (Cache, Wreck, Conduit) — из наших сэмплов в Бездне.
 
 ---
 
 ## ⚠️ PowerShell-ловушки
-- Многострочные блоки выполняются в обратном порядке → по одной, ждать `PS>`.
+- Многострочные блоки выполняются в обратном порядке → по одной.
 - here-string `@'...'@` ломает порядок → файлы через `notepad`.
 - `Select-Object FullName` обрезает `...` → `ForEach-Object { "$($_.FullName)" }`.
-- `$dir` задавать **до** `Get-ChildItem`/`Select-String`.
+- `$dir` задавать **до** `Get-ChildItem`.
 - `-Filter` с массивом не работает → `ForEach-Object` по одному.
-- `dotnet build/publish` — указывать `.csproj` явно (рядом `.slnx`).
+- `dotnet build/publish` — указывать `.csproj` явно.
 - `.ps1` в UTF-8.
-- Копипаст теряет заглавные (`Get-Process` → `et-rocess`) — набирать руками.
-- Скрипты в `tools\` должны делать `sys.path.insert(0, str(Path(__file__).resolve().parent.parent))` **до** `from core.parser import ...`.
+- Копипаст теряет заглавные — набирать руками.
+- Скрипты в `tools\` делают `sys.path.insert(0, str(Path(__file__).resolve().parent.parent))` **до** `from core.parser import ...`.
+- **`SetForegroundWindow`** обязателен перед кликом, иначе DirectInput EVE игнорирует.
+- **`GetDpiForWindow`** — в **user32.dll**, не shcore.
+- **`MemoryReaderFromLiveProcess(pid)`** — обязателен для `ReadUITreeFromAddress`.
 
 ---
 
@@ -460,6 +381,5 @@ openspec --version    # 2.3.0
 dsh --version         # 0.2.3-alpha.2
 Get-Process exefile | Select-Object Id, MainWindowTitle
 python check.py samples\with_route.json
-python check.py samples\with_context_menu_gate.json
-python check.py samples\with_context_menu_station.json
+python tools\spike_autopilot.py         # v0 (медленный, но работает)
 ```
